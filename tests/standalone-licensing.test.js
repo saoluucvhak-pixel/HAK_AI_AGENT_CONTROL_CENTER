@@ -88,3 +88,37 @@ test('app without the issuer public key refuses activation',async()=>{
  const g=createLicenseGate({machine:'AAAAAAAAAAAAAAAAAAAAAA',product:'com.acme.kho',store:{readLicense:()=>null}});
  assert.match(g.check().reason,/khóa công khai/);
 });
+
+test('standalone: password recovery works end to end with the repo\'s own brand and own HTML issuer',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'standalone-rec-'));
+ await writeStandalone(dir,OPTIONS);writeFileSync(join(dir,'package.json'),'{"type":"module"}');
+ const html=readFileSync(join(dir,'tools/acme-license-issuer.html'),'utf8');
+ const ui=loadIssuer(html);ui.el('pw').value='mat-khau-rat-dai-123';await ui.el('create').onclick();
+ writeFileSync(join(dir,'src/licensing/issuer-public-key.jwk'),ui.el('pub').value);
+ const imp=f=>import(pathToFileURL(join(dir,'src/licensing',f)).href);
+ const {createLicenseGate,ISSUER_X}=await imp('gate.js'),{createStore}=await imp('store.js');
+ const {createAccountStore}=await imp('account-store.js'),{createRecoveryFlow}=await imp('recovery.js'),{fingerprintFrom}=await imp('machine-identity.js');
+ const machine=fingerprintFrom('M2','S2'),product='com.acme.kho',day=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+ const store=createStore({directory:mkdtempSync(join(tmpdir(),'standalone-rec-st-')),product,machine});
+ const accounts=createAccountStore(store),gate=createLicenseGate({machine,product,store});
+ const issue=async req=>{ui.el('msg').textContent='';ui.el('req').value=req;ui.el('exp').value=day;await ui.el('issue').onclick();
+  assert.equal(ui.el('msg').textContent,'');return {response:ui.el('resp').value,file:Buffer.from(ui.el('setupText').value)};};
+ // normal activation + account mode
+ const a=gate.beginActivation(),ok=await issue(a.request);gate.complete({response:ok.response,file:ok.file});
+ await accounts.chooseAccount('quanly','mat-khau-cu-1');
+ const events=[];const flow=createRecoveryFlow({issuer:{x:ISSUER_X},machine,product,store,accounts,audit:e=>events.push(e)});
+ // recovery: new ACME1. request -> ACMEA1. + .acmesetup from the repo's own HTML
+ const {request}=flow.start();assert.match(request,/^ACME1\./);
+ const r=await issue(request);assert.match(r.response,/^ACMEA1\./);
+ flow.verifyResponse(r.response);
+ const {token}=flow.importFile(r.file);
+ await flow.reset({token,newPassword:'mat-khau-moi-2',confirm:'mat-khau-moi-2'});
+ await accounts.verify('quanly','mat-khau-moi-2');
+ assert.equal(gate.check().ok,true);
+ assert.equal(events[0].event,'AUTH_RESET_BY_LICENSE');
+ // the token is single use
+ await assert.rejects(flow.reset({token,newPassword:'mat-khau-moi-3',confirm:'mat-khau-moi-3'}));
+ // recovery is refused when accounts are off
+ const direct=createAccountStore(createStore({directory:mkdtempSync(join(tmpdir(),'standalone-rec-d-')),product,machine}));direct.chooseDirect();
+ assert.throws(()=>createRecoveryFlow({issuer:{x:ISSUER_X},machine,product,store,accounts:direct}).start(),/tài khoản đăng nhập đang bật/);
+});
