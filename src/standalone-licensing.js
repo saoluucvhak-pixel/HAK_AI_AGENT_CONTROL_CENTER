@@ -5,7 +5,7 @@ import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const TEMPLATE_DIR=fileURLToPath(new URL('../templates/hak-licensing/node/',import.meta.url));
-const CODE_FILES=['protocol.js','machine-identity.js','store.js','gate.js','http.js','account-store.js','access.js'];
+const CODE_FILES=['protocol.js','machine-identity.js','store.js','gate.js','http.js','account-store.js','access.js','recovery.js'];
 const WEB_FILES=['activate.html','activate.js','account.html','account.js'];
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 

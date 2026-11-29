@@ -1,4 +1,4 @@
-import {auditRepoLicensing,licensingMissionSection,standaloneMissionSection} from './licensing-audit.js';
+import {auditRepoLicensing,licensingMissionSection,standaloneMissionSection,renderRecoveryPrompt} from './licensing-audit.js';
 import {parseTargetRepo} from './github.js';
 import {githubSourceInspection} from './github-source-inspection.js';
 import {githubFailedJobTriage} from './github-ci-triage.js';
@@ -142,7 +142,7 @@ export async function prepareRepoWorkflow({
   ciTriage,
   inspection,
   missionPrompt,
-  licensing:{...licensing,confirmed:licensingApproved},
+  licensing:{...licensing,confirmed:licensingApproved,recoveryPrompt:licensingApproved&&licensing.recovery==='missing'&&licensing.proposal?renderRecoveryPrompt({repository:ref.fullName,displayName:licensing.proposal.displayName,appId:licensing.proposal.appId,standalone:licensingMode==='standalone'}):null},
   readyForExecution:!(licensing.needsDecision&&!licensingApproved),
   requiresHumanApproval:true
  };

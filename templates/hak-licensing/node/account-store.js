@@ -10,6 +10,8 @@ const PARAMS={N:32768,r:8,p:1,keylen:64,maxmem:96*1024*1024};
 const hash=(password,salt)=>new Promise((resolve,reject)=>scrypt(password.normalize('NFKC'),salt,PARAMS.keylen,{N:PARAMS.N,r:PARAMS.r,p:PARAMS.p,maxmem:PARAMS.maxmem},(e,k)=>e?reject(e):resolve(k)));
 const same=(a,b)=>a.length===b.length&&timingSafeEqual(a,b);
 const bad=message=>{throw new LicenseError(message,'account');};
+// Capability held only by recovery.js: business code cannot reset a password without a verified recovery.
+export const RECOVERY_PROOF=Symbol('license-recovery');
 
 export function validateCredentials(username,password){
  const u=String(username??'').trim();
@@ -47,6 +49,14 @@ export function createAccountStore(store,{now=()=>Date.now()}={}){
   async enable(username,password){if(read()?.mode!=='direct')bad('Chế độ tài khoản đã thay đổi.');store.saveAccount(await make(username,password));},
   // Settings: account -> direct (must prove current username/password)
   async disable(username,password){await verify(username,password);store.saveAccount({mode:'direct'});},
+  // Only RecoveryFlow (after a verified license response) may call this. Keeps the user name, unlocks the account.
+  async resetByRecovery(password,proof){
+   if(proof!==RECOVERY_PROOF)bad('Không được đặt lại mật khẩu bằng đường này.');
+   const record=read();
+   if(!record||record.mode!=='account')bad('Chỉ phục hồi khi tài khoản đăng nhập đang bật.');
+   store.saveAccount(await make(record.user,password));failures=0;lockedUntil=0;
+   return {user:record.user};
+  },
   verify
  };
 }

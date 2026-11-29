@@ -29,6 +29,24 @@
         <button type="submit">Đăng nhập</button>
       </form>
     </section>
+    <section id="recover" class="panel-card" hidden>
+      <h2>Quên mật khẩu quản trị</h2>
+      <p>Xin nhà phát hành một phản hồi cấp phép mới rồi đặt mật khẩu mới. Người xin cần được xác minh qua kênh khác.</p>
+      <ol>
+        <li><button id="rc-start" type="button">Tạo mã yêu cầu</button>
+          <textarea id="rc-request" readonly rows="3" aria-label="Mã yêu cầu"></textarea>
+          <button id="rc-copy" type="button" disabled>Sao chép mã</button>
+          <p>Giữ cửa sổ này mở trong lúc chờ phản hồi.</p></li>
+        <li><label>Mã phản hồi <textarea id="rc-response" rows="2" disabled></textarea></label>
+          <button id="rc-check" type="button" disabled>Kiểm tra mã</button></li>
+        <li><label>File cấp phép <input id="rc-file" type="file" disabled></label></li>
+        <li><form id="rc-form" class="form-stack">
+          <label>Mật khẩu mới <input id="rc-pass" type="password" autocomplete="new-password" minlength="8" required disabled></label>
+          <label>Nhập lại mật khẩu mới <input id="rc-pass2" type="password" autocomplete="new-password" minlength="8" required disabled></label>
+          <button id="rc-reset" type="submit" disabled>Đặt mật khẩu mới</button></form></li>
+      </ol>
+      <p id="rc-message" role="status"></p>
+    </section>
     <p id="message" role="alert"></p>
   </main>
   <script src="/account.js"></script>

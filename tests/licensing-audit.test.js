@@ -25,7 +25,7 @@ test('repo without licensing: asks and proposes app id/name',async()=>{
  assert.match(r.question,/Kho HAK.*com\.hakgroup\.kho-offline/);
 });
 test('repo with full v4 licensing: no question',async()=>{
- const src='const AccountStore=1;const a="HAK4.";const b="hak-unlock-v4",c="hak-setup-v4",d="haksetup-ed25519-v4",x="aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E"';
+ const src='const AccountStore=1,RecoveryFlow=2;const a="HAK4.";const b="hak-unlock-v4",c="hak-setup-v4",d="haksetup-ed25519-v4",x="aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E"';
  const r=await auditRepoLicensing('saoluucvhak-pixel/HAK_X',{fetchImpl:fakeGithub({'src/license.js':src})});
  assert.equal(r.status,'present');assert.equal(r.needsDecision,false);
  assert.equal(evaluateLicensing({files:[],sources:[{content:'hak-unlock-v4'}],repo:'x'}).status,'partial');
@@ -88,7 +88,7 @@ test('non-HAK repo: asks for own license + own HTML issuer + account choice, onl
  assert.equal(asked.proposal.appId,'com.acme.inventory');
  const full=await auditRepoLicensing('acme/inventory',{fetchImpl:fakeGithub({
   'src/licensing/brand.js':'fileFormat:"acmesetup-ed25519-v1",x="-unlock-v1",y="-setup-v1"',
-  'src/licensing/account-store.js':'class AccountStore{}; account-mode',
+  'src/licensing/account-store.js':'class AccountStore{}; account-mode; AUTH_RESET_BY_LICENSE',
   'tools/acme-license-issuer.html':'<html>'}),mode:'standalone'});
  assert.equal(full.status,'present');assert.equal(full.needsDecision,false);
 });
@@ -110,4 +110,38 @@ test('scaffold CLI writes the repo files and refuses to overwrite',()=>{
  assert.ok(existsSync(join(out,'tools/acme-license-issuer.html')));assert.ok(existsSync(join(out,'src/licensing/brand.js')));
  assert.notEqual(run().status,0);
  assert.notEqual(spawnSync(process.execPath,['scripts/scaffold-standalone-licensing.mjs','--name','X','--id','com.hakgroup.x','--out',out],{encoding:'utf8'}).status,0);
+});
+
+// ---- Password recovery by license: ask + upgrade ----
+import {auditChecklist,renderRecoveryPrompt} from '../src/licensing-audit.js';
+const LIC='const a="HAK4.",b="hak-unlock-v4",c="hak-setup-v4",d="haksetup-ed25519-v4",x="aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E"';
+test('app with licensing and accounts but no recovery is asked to add "Quên mật khẩu quản trị"',async()=>{
+ const r=await auditRepoLicensing('saoluucvhak-pixel/HAK_X',{fetchImpl:fakeGithub({'src/license.js':LIC,'src/auth.js':'class AccountStore{}; account-mode'})});
+ assert.equal(r.license,'present');assert.equal(r.accounts,'present');assert.equal(r.recovery,'missing');
+ assert.equal(r.needsDecision,true);assert.match(r.question,/Quên mật khẩu quản trị.*giấy phép/);
+ assert.ok(r.checklist.some(c=>c.id==='no-recovery'&&c.level==='warn'));
+ const done=await auditRepoLicensing('saoluucvhak-pixel/HAK_X',{fetchImpl:fakeGithub({'src/license.js':LIC,'src/auth.js':'class AccountStore{}; account-mode','src/recover.js':'AUTH_RESET_BY_LICENSE RecoveryFlow'})});
+ assert.equal(done.status,'present');assert.equal(done.needsDecision,false);
+});
+test('review checklist a-e flags the known failure patterns',()=>{
+ const ids=auditChecklist({
+  files:['build/policy.qa.json'],
+  sources:[{path:'src/main.js',content:'safeStorage.encryptString(licenseBlob); if(arg==="--qa-recover-ok")1'},
+           {path:'scripts/smoke.mjs',content:'run(dataDir)'},{path:'scripts/accept.mjs',content:'console.log("FAIL")'}],
+  accounts:'present',recovery:'missing'}).map(c=>c.id).sort();
+ assert.deepEqual(ids,['no-diagnostics','no-recovery','qa-in-release','safestorage-license','smoke-reuses-data']);
+ assert.equal(auditChecklist({files:['build/policy.qa.json'],sources:[]}).find(c=>c.id==='qa-in-release').level,'block');
+ assert.deepEqual(auditChecklist({files:[],sources:[{path:'tests/x.test.js',content:'"--qa-recover-ok" safeStorage license'}],accounts:'present',recovery:'present'}),[]);
+});
+test('upgrade flow: after consent the workflow carries the recovery mission and a filled prompt',async()=>{
+ const audit=async()=>({repository:'saoluucvhak-pixel/HAK_X',status:'partial',license:'present',accounts:'present',recovery:'missing',needsDecision:true,question:'?',legacyAccountHints:[],checklist:[],proposal:{displayName:'HAK X',appId:'com.hakgroup.x'}});
+ const deps={targetRepo:'saoluucvhak-pixel/HAK_X',hakProject:true,includeRemoteSkills:true,localSkillsDir:'./no-such-dir',fetchImpl:async()=>({ok:false,status:404,json:async()=>({})}),licensingAudit:audit};
+ const asked=await prepareRepoWorkflow(deps);
+ assert.equal(asked.readyForExecution,false);assert.equal(asked.licensing.recoveryPrompt,null);
+ const yes=await prepareRepoWorkflow({...deps,licensingConfirmed:true});
+ assert.match(yes.missionPrompt,/Phục hồi mật khẩu quản trị bằng giấy phép[\s\S]*AUTH_RESET_BY_LICENSE/);
+ assert.match(yes.licensing.recoveryPrompt,/saoluucvhak-pixel\/HAK_X[\s\S]*com\.hakgroup\.x/);
+ assert.doesNotMatch(yes.licensing.recoveryPrompt,/<owner>|<ma-app>|<tên hiển thị>/);
+ const st=renderRecoveryPrompt({repository:'acme/inv',displayName:'Inv',appId:'com.acme.inv',standalone:true});
+ assert.match(st,/Repo ngoài HAK[\s\S]*brand\.js/);
 });

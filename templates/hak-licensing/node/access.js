@@ -8,9 +8,9 @@ import {BRAND} from './brand.js';
 const SESSION_MS=12*3600*1000;
 const asset=name=>fileURLToPath(new URL(process.env[BRAND.envPrefix+'_WEB_DIR']?'file://'+process.env[BRAND.envPrefix+'_WEB_DIR'].replace(/\/?$/,'/')+name:'../../web/'+name,import.meta.url));
 const json=(res,status,body,headers={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8',...headers});res.end(JSON.stringify(body));};
-async function readBody(req){let n=0;const parts=[];for await(const p of req){n+=p.length;if(n>8000)throw new LicenseError('Dữ liệu gửi lên quá lớn.');parts.push(p);}return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}
+async function readBody(req,limit=8000){let n=0;const parts=[];for await(const p of req){n+=p.length;if(n>limit)throw new LicenseError('Dữ liệu gửi lên quá lớn.');parts.push(p);}return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}
 
-export function createAccessControl(accounts,{enforce=true,now=()=>Date.now()}={}){
+export function createAccessControl(accounts,{enforce=true,now=()=>Date.now(),recovery=null}={}){
  const sessions=new Map();
  const cookieOf=req=>(String(req.headers.cookie||'').match(new RegExp('(?:^|;\\s*)'+BRAND.cookie+'=([A-Za-z0-9_-]{43})'))||[])[1];
  function open(){const id=randomBytes(32).toString('base64url');sessions.set(id,now()+SESSION_MS);return id;}
@@ -24,7 +24,7 @@ export function createAccessControl(accounts,{enforce=true,now=()=>Date.now()}={
   if(id)sessions.delete(id);
   return false;
  }
- return {allowed,open,close:req=>sessions.delete(cookieOf(req)),clear:()=>sessions.clear(),accounts};
+ return {allowed,open,close:req=>sessions.delete(cookieOf(req)),clear:()=>sessions.clear(),accounts,recovery};
 }
 
 // Returns true when the request was answered here (account API, choose/login page, or 423 lock).
@@ -37,7 +37,17 @@ export async function handleAccessRoute(req,res,path,{access,origin}){
   if(req.method!=='POST'){res.writeHead(405);res.end('Method Not Allowed');return true;}
   if(req.headers.origin!==origin){json(res,403,{error:'Chỉ nhận yêu cầu từ giao diện cục bộ.'});return true;}
   try{
-   const b=await readBody(req);
+   const b=await readBody(req,path==='/api/account/recover/file'?60000:8000);
+   // Recovery channel: separate from the app API and from the session gate; same-origin only.
+   if(path.startsWith('/api/account/recover/')){
+    const flow=access.recovery;
+    if(!flow)throw new LicenseError('Ứng dụng chưa bật phục hồi mật khẩu.');
+    if(path==='/api/account/recover/start'){json(res,200,flow.start());return true;}
+    if(path==='/api/account/recover/response'){json(res,200,flow.verifyResponse(b.response));return true;}
+    if(path==='/api/account/recover/file'){json(res,200,flow.importFile(Buffer.from(String(b.file||''),'base64')));return true;}
+    if(path==='/api/account/recover/reset'){json(res,200,await flow.reset(b));return true;}
+    res.writeHead(404);res.end('Not Found');return true;
+   }
    if(path==='/api/account/choose'){ // install / first-run step
     if(b.mode==='direct'){accounts.chooseDirect();json(res,200,{mode:'direct'});return true;}
     if(b.mode==='account'){await accounts.chooseAccount(b.username,b.password);const id=access.open();
