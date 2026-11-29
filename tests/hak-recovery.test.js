@@ -29,7 +29,7 @@ function setup({clock={t:Date.now()},machine=MACHINE,product=PRODUCT,mode='accou
 // activate the app normally first (valid license + account mode)
 async function ready(ctx){
  const {request}=ctx.gate.beginActivation();
- ctx.gate.complete({response:issuer.response(request),file:issuer.setup(request,{issuedAt:Math.floor(ctx.clock.t/1000)-60,expiresAt:Math.floor(ctx.clock.t/1000)+3600})});
+ ctx.gate.complete({mode:'new',response:issuer.response(request),file:issuer.setup(request,{issuedAt:Math.floor(ctx.clock.t/1000)-60,expiresAt:Math.floor(ctx.clock.t/1000)+3600})});
  await ctx.accounts.chooseAccount('admin','mat-khau-cu-1');
  return ctx;
 }
@@ -220,4 +220,40 @@ test('accounts saved by the first single-account format are migrated as one admi
  c.store.saveAccount({mode:'account',user:'cu',salt:salt.toString('base64'),hash:scryptSync('mat-khau-cu-1'.normalize('NFKC'),salt,64,{N:32768,r:8,p:1,maxmem:96*1024*1024}).toString('base64'),params:{N:32768,r:8,p:1}});
  assert.deepEqual(c.accounts.list(),[{user:'cu',admin:true}]);
  assert.deepEqual(await c.accounts.verify('cu','mat-khau-cu-1'),{user:'cu',admin:true});
+});
+
+// ---- Regression: sessions must die with the account / password they were created for ----
+test('removing an account or changing its password revokes that account\'s sessions at once',async()=>{
+ const c=await ready(setup());
+ await c.accounts.addAccount('nhanvien','mat-khau-nv-1');
+ process.env.HAK_LICENSE_WEB_DIR=new URL('../templates/hak-licensing/node/web',import.meta.url).pathname;
+ const access=createAccessControl(c.accounts,{recovery:c.flow,now:()=>c.clock.t});
+ const server=createServer(async(req,res)=>{
+  const path=new URL(req.url,'http://x').pathname;
+  if(await handleAccessRoute(req,res,path,{access,origin:'http://127.0.0.1:'+server.address().port}))return;
+  res.writeHead(200);res.end('WORK');
+ });
+ server.listen(0,'127.0.0.1');await once(server,'listening');
+ const base='http://127.0.0.1:'+server.address().port,H={origin:base,'content-type':'application/json'};
+ const post=(p,b,cookie)=>fetch(base+p,{method:'POST',headers:cookie?{...H,cookie}:H,body:JSON.stringify(b)});
+ const login=async(u,p)=>(await post('/api/account/login',{username:u,password:p})).headers.get('set-cookie').split(';')[0];
+ const work=cookie=>fetch(base+'/api/work',{headers:{cookie}}).then(r=>r.status);
+ try{
+  const admin=await login('admin','mat-khau-cu-1');
+  // removed account
+  const staff=await login('nhanvien','mat-khau-nv-1');
+  assert.equal(await work(staff),200);
+  assert.equal((await post('/api/account/users/remove',{username:'nhanvien'},admin)).status,200);
+  assert.equal(await work(staff),423,'removed account must lose its session');
+  assert.equal(await work(admin),200,'other sessions stay valid');
+  // changed password (even in a different letter case)
+  await post('/api/account/users/add',{username:'ketoan',password:'mat-khau-kt-1'},admin);
+  const acc1=await login('ketoan','mat-khau-kt-1'),acc2=await login('KETOAN','mat-khau-kt-1');
+  assert.equal(await work(acc1),200);
+  assert.equal((await post('/api/account/users/password',{username:'ketoan',password:'mat-khau-kt-2'},admin)).status,200);
+  assert.equal(await work(acc1),423,'old session must not survive a password change');
+  assert.equal(await work(acc2),423);
+  assert.equal(await work(admin),200);
+  assert.equal(await work(await login('ketoan','mat-khau-kt-2')),200);
+ }finally{await new Promise(r=>server.close(r));}
 });

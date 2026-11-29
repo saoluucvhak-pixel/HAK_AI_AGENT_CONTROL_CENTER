@@ -4,12 +4,13 @@
 import {createHash,randomBytes,timingSafeEqual} from 'node:crypto';
 import {encode,LicenseError,newSession,openSetup,verifyResponse} from './protocol.js';
 import {RECOVERY_PROOF,validateCredentials} from './account-store.js';
+import {assertSameCompany,companyFromConfig} from './company.js';
 
 const TOKEN_MS=10*60*1000;
 const MAX_FILE=32768;
 const fail=(message,code='recovery')=>{throw new LicenseError(message,code);};
 
-export function createRecoveryFlow({issuer,machine,product,store,accounts,audit=()=>{},onReset=()=>{},now=()=>Date.now()}){
+export function createRecoveryFlow({issuer,machine,product,store,accounts,audit=()=>{},onReset=()=>{},now=()=>Date.now(),requireCompany=true,dataCompany=null}){
  let st={state:'idle'};
  const seconds=()=>Math.floor(now()/1000);
  const need=(...states)=>{
@@ -37,6 +38,14 @@ export function createRecoveryFlow({issuer,machine,product,store,accounts,audit=
    need('responseOk');
    if(!bytes||bytes.length<=0||bytes.length>MAX_FILE)fail('File phải lớn hơn 0 và không quá 32 KB.','invalid');
    const info=openSetup(Buffer.from(bytes),{issuer:issuer.x,session:st.session,machine:typeof machine==='function'?machine():machine,product,now:seconds()});
+   // The license company (tax code) must be the company of the data on this machine, otherwise nothing is reset.
+   const company=companyFromConfig(info.config,{required:requireCompany});
+   if(company){
+    const bound=store.readCompany();
+    if(!bound)fail('Chưa có dữ liệu công ty trên máy nên không phục hồi bằng giấy phép được.','company-unbound');
+    try{assertSameCompany(company,bound,'dữ liệu công ty trên máy');assertSameCompany(company,dataCompany?.(),'dữ liệu của ứng dụng');}
+    catch(error){if(error.code==='company-mismatch')fail('Không phục hồi được mật khẩu: '+error.message,'company-mismatch');throw error;}
+   }
    st.info=info;st.blob=Buffer.from(bytes);st.token=randomBytes(32);st.expires=now()+TOKEN_MS;st.state='verified';
    return {token:encode(st.token),expiresInMs:TOKEN_MS};
   },

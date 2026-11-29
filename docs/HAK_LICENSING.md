@@ -15,11 +15,14 @@ Phân quyền (role/permission) và chức năng tạo tài khoản cũ bị b�
 
 Bước kiểm tra repo HAK cũng đề xuất phần này khi repo chưa có. Mọi thay đổi chỉ là mã trên nhánh; **chưa phát hành** (không tag, không release).
 
+## Thông tin công ty từ giấy phép và đối chiếu mã số thuế
+Thông tin công ty chỉ lấy từ giấy phép (đối tượng phẳng `{TenCty, MST, DiaChi, SDT, ...}` trong phần cấu hình mã hóa); đổi thông tin thì phải cấp lại mã và file. Khi kích hoạt chọn **Cài mới** hoặc **Cập nhật thay đổi** (`complete({mode})`); phục hồi mật khẩu và mỗi lần mở app đều đối chiếu MST của giấy phép với dữ liệu gắn trên máy (`company.hakcompany` trong kho bảo vệ) và dữ liệu của app (`dataCompany`). Mã: `company.js`, `gate.js`, `recovery.js`. Chi tiết: mục 4A của [QUY_TRINH_CAI_DAT_VA_PHUC_HOI_TAI_KHOAN.md](QUY_TRINH_CAI_DAT_VA_PHUC_HOI_TAI_KHOAN.md).
+
 ## Phục hồi mật khẩu quản trị bằng giấy phép
 Khi kiểm tra repo (HAK hoặc ngoài HAK khi operator đã đồng ý), nếu app có tài khoản đăng nhập mà chưa có đường phục hồi, câu hỏi đề xuất thêm **"Quên mật khẩu quản trị"**. Đồng ý thì lời nhắc có khối phục hồi và `licensing.recoveryPrompt` (prompt đã điền sẵn repo, tên và mã app) để agent nâng cấp repo qua PR. Nguồn prompt: `templates/hak-licensing/PROMPT_PHUC_HOI_BANG_GIAY_PHEP.md`.
 - Mẫu chạy được: `templates/hak-licensing/node/recovery.js` (`createRecoveryFlow`: `start` → `verifyResponse` → `importFile` → `reset`; trạng thái `idle → started → responseOk → verified → done/expired`), `account-store.js` (`resetByRecovery` chỉ nhận bằng chứng nội bộ của luồng phục hồi), `access.js` (kênh `/api/account/recover/*` tách khỏi API nghiệp vụ, chỉ cùng nguồn), giao diện trong `web/account.*`.
 - Mã phục hồi 32 byte chỉ trong bộ nhớ, hết hạn sau 10 phút, dùng một lần, mất hiệu lực khi bắt đầu phiên mới. Giấy phép mới chỉ thay giấy phép cũ sau khi đặt mật khẩu thành công; nhật ký `AUTH_RESET_BY_LICENSE` không chứa bí mật.
-- Rà soát tự động (`checklist` trong kết quả): (a) có tài khoản mà không có phục hồi: cảnh báo; (b) lưu giấy phép bằng `safeStorage`: cảnh báo; (c) `policy.qa.json` hoặc lệnh `--qa-*` trong mã phát hành: chặn; (d) smoke dùng lại thư mục dữ liệu: cảnh báo; (e) script nghiệm thu không in chẩn đoán: cảnh báo. Đây là heuristic trên tối đa 40 file nguồn đầu tiên, cần người rà soát xác nhận.
+- Rà soát tự động (`checklist` trong kết quả): (a) có tài khoản mà không có phục hồi: cảnh báo; (b) lưu giấy phép bằng `safeStorage`: cảnh báo; (c) `policy.qa.json` hoặc lệnh `--qa-*` trong mã phát hành: chặn; (d) smoke dùng lại thư mục dữ liệu: cảnh báo; (e) script nghiệm thu không in chẩn đoán: cảnh báo; (f) khóa công khai của nhà phát hành đọc từ biến môi trường hoặc cờ: chặn. Đây là heuristic trên tối đa 40 file nguồn đầu tiên, cần người rà soát xác nhận.
 - Mẫu bàn giao cho HAK: "Mã app → tên cần thêm vào `productNames`", "không cần đổi tải trọng `{}`", "cần xác minh người xin phục hồi qua kênh khác trước khi cấp" (yêu cầu giống yêu cầu kích hoạt thông thường trong HTML quản trị).
 
 ## Giấy phép riêng cho repo NGOÀI HAK (không liên quan giấy phép HAK)

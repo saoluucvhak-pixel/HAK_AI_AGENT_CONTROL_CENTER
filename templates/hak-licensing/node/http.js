@@ -19,15 +19,18 @@ export function createLicenseGuard(gate,{enforce=true,now=()=>Date.now()}={}){
  return {ok,enforce,invalidate(){result=null;}};
 }
 
+// Only requests addressed to the expected local origin are served (blocks DNS rebinding from other sites).
+export function hostOk(req,origin){try{return req.headers.host===new URL(origin).host;}catch{return false;}}
 const json=(res,status,body)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body));};
 async function body(req,limit=40000){
  let n=0;const parts=[];
  for await(const part of req){n+=part.length;if(n>limit)throw new LicenseError('Dữ liệu gửi lên quá lớn.');parts.push(part);}
- return JSON.parse(Buffer.concat(parts).toString('utf8'));
+ try{return JSON.parse(Buffer.concat(parts).toString('utf8'));}catch{throw new LicenseError('Dữ liệu gửi lên không hợp lệ.');}
 }
 
 // Returns true when the request was fully handled (license API, activation page, or lock response).
 export async function handleLicenseRoute(req,res,path,{gate,guard,origin}){
+ if((path.startsWith('/api/license/')||path==='/'||path==='/index.html'||path==='/activate.js')&&!hostOk(req,origin)&&(path.startsWith('/api/license/')||!guard.ok())){json(res,403,{error:'Host không hợp lệ.'});return true;}
  if(path.startsWith('/api/license/')){
   if(path==='/api/license/status'&&req.method==='GET'){guard.invalidate();json(res,200,gate.status());return true;}
   if(req.method==='POST'&&['/api/license/request','/api/license/activate'].includes(path)){
@@ -36,7 +39,7 @@ export async function handleLicenseRoute(req,res,path,{gate,guard,origin}){
     if(path==='/api/license/request'){json(res,200,gate.beginActivation());return true;}
     const data=await body(req);
     if(!data||typeof data!=='object'||typeof data.response!=='string'||typeof data.file!=='string')throw new LicenseError(`Cần cả mã phản hồi ${BRAND.responsePrefix.replace(/\.$/,'')} và file ${BRAND.fileExt}.`);
-    const result=gate.complete({response:data.response,file:Buffer.from(data.file,'base64')});
+    const result=gate.complete({response:data.response,file:Buffer.from(data.file,'base64'),mode:data.mode});
     guard.invalidate();
     json(res,200,{activated:true,...result});
    }catch(error){
