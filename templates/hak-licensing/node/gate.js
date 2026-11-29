@@ -3,20 +3,21 @@ import {fileURLToPath} from 'node:url';
 import {issuerFromJwk,LicenseError,newSession,openSetup,verifyResponse} from './protocol.js';
 import {machineFingerprint} from './machine-identity.js';
 import {createStore,defaultDirectory} from './store.js';
+import {BRAND} from './brand.js';
 
 // app.json = {displayName, productId, storageFolder}; the scaffold fills it from the target repo packaging config.
 export const appInfo=Object.freeze(JSON.parse(readFileSync(fileURLToPath(new URL('./app.json',import.meta.url)),'utf8')));
-// Official HAK Ed25519 public key (x of config/licensing/HAK-PublicKey.jwk), embedded in the verifier.
-export const HAK_ISSUER_X='aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E';
-export const HAK_ISSUER_SHA256='d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a';
+// Issuer Ed25519 public key (BRAND.issuerX) embedded in the verifier.
+export const ISSUER_X=BRAND.issuerX;
+export const ISSUER_SHA256=BRAND.issuerSha256;
 
 // QA issuer: only for automated tests/CI (NODE_ENV=test or CI=true). Never used in release runs.
 export function resolveIssuer(env=process.env){
- const qa=env.HAK_LICENSE_QA_ISSUER_JWK;
+ const qa=env[BRAND.envPrefix+'_QA_ISSUER_JWK'];
  if(qa&&(env.NODE_ENV==='test'||env.CI==='true')){
   return {x:issuerFromJwk(JSON.parse(qa)),qa:true};
  }
- return {x:HAK_ISSUER_X,qa:false};
+ return {x:ISSUER_X,qa:false};
 }
 
 export function createLicenseGate({issuer=resolveIssuer(),machine=null,store=null,now=()=>Math.floor(Date.now()/1000),product=appInfo.productId}={}){
@@ -26,11 +27,12 @@ export function createLicenseGate({issuer=resolveIssuer(),machine=null,store=nul
  // Re-verifies signature, product, device code and expiry against the stored authorization. Run before every use.
  function check(){
   try{
+   if(!issuer.x)throw new LicenseError('Chưa cấu hình khóa công khai của nhà phát hành.','issuer');
    const saved=storage().readLicense();
    if(!saved||!saved.session||typeof saved.authorization!=='string')throw new LicenseError('Cần mã phản hồi cho lần cài này.','missing');
    const info=openSetup(Buffer.from(saved.authorization,'base64'),{issuer:issuer.x,session:saved.session,machine:deviceCode(),product,now:now()});
    lastCheck={ok:true,expiresAt:info.expiresAt,config:info.config};
-  }catch(error){lastCheck={ok:false,reason:error instanceof LicenseError?error.message:'Không đọc được giấy phép HAK trên máy này.',code:error.code||'storage'};}
+  }catch(error){lastCheck={ok:false,reason:error instanceof LicenseError?error.message:'Không đọc được giấy phép '+BRAND.name+' trên máy này.',code:error.code||'storage'};}
   return lastCheck;
  }
  // Fresh request every time: new nonce + new X25519 pair; replaces any older pending request.

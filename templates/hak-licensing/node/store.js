@@ -6,6 +6,7 @@ import {createCipheriv,createDecipheriv,hkdfSync,randomBytes} from 'node:crypto'
 import {chmodSync,existsSync,mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
+import {BRAND} from './brand.js';
 
 const DPAPI_SCRIPT=`$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;
 $p=[Console]::In.ReadToEnd().Trim().Split('|');$e=[Text.Encoding]::UTF8.GetBytes($p[1]);$d=[Convert]::FromBase64String($p[2]);
@@ -16,7 +17,7 @@ function dpapi(mode,entropy,buffer){
   {input:[mode,entropy,buffer.toString('base64')].join('|'),encoding:'utf8',timeout:15000,windowsHide:true});
  return Buffer.from(out.trim(),'base64');
 }
-function sealKey(machine,product){return Buffer.from(hkdfSync('sha256',Buffer.from(machine,'utf8'),Buffer.from(product,'utf8'),Buffer.from('hak-local-state-v1'),32));}
+function sealKey(machine,product){return Buffer.from(hkdfSync('sha256',Buffer.from(machine,'utf8'),Buffer.from(product,'utf8'),Buffer.from(BRAND.stateInfo),32));}
 function seal(data,machine,product){
  const iv=randomBytes(12),c=createCipheriv('aes-256-gcm',sealKey(machine,product),iv);
  c.setAAD(Buffer.from(product,'utf8'));
@@ -30,10 +31,10 @@ function unseal(blob,machine,product){
 }
 
 export function defaultDirectory(storageFolder,env=process.env,platform=process.platform){
- if(env.HAK_LICENSE_DIR)return env.HAK_LICENSE_DIR;
- if(platform==='win32')return join(env.LOCALAPPDATA||join(homedir(),'AppData','Local'),'HAK',storageFolder);
- if(platform==='darwin')return join(homedir(),'Library','Application Support','HAK',storageFolder);
- return join(env.XDG_DATA_HOME||join(homedir(),'.local','share'),'HAK',storageFolder);
+ if(env[BRAND.envPrefix+'_DIR'])return env[BRAND.envPrefix+'_DIR'];
+ if(platform==='win32')return join(env.LOCALAPPDATA||join(homedir(),'AppData','Local'),BRAND.vendorFolder,storageFolder);
+ if(platform==='darwin')return join(homedir(),'Library','Application Support',BRAND.vendorFolder,storageFolder);
+ return join(env.XDG_DATA_HOME||join(homedir(),'.local','share'),BRAND.vendorFolder,storageFolder);
 }
 
 export function createStore({directory,product,machine,platform=process.platform}){
@@ -53,8 +54,8 @@ export function createStore({directory,product,machine,platform=process.platform
  }
  const remove=name=>rmSync(file(name),{force:true});
  return {
-  saveLicense:v=>write('license.haklic',v),readLicense:()=>read('license.haklic'),clearLicense:()=>remove('license.haklic'),
-  saveAccount:v=>write('account.hakaccount',v),readAccount:()=>read('account.hakaccount'),
-  savePending:v=>write('pending.hakreq',v),readPending:()=>read('pending.hakreq'),clearPending:()=>remove('pending.hakreq')
+  saveLicense:v=>write(BRAND.licenseFile,v),readLicense:()=>read(BRAND.licenseFile),clearLicense:()=>remove(BRAND.licenseFile),
+  saveAccount:v=>write(BRAND.accountFile,v),readAccount:()=>read(BRAND.accountFile),
+  savePending:v=>write(BRAND.pendingFile,v),readPending:()=>read(BRAND.pendingFile),clearPending:()=>remove(BRAND.pendingFile)
  };
 }

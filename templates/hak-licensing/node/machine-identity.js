@@ -4,6 +4,7 @@ import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {readFileSync} from 'node:fs';
 import {encode,LicenseError} from './protocol.js';
+import {BRAND} from './brand.js';
 
 const PLACEHOLDER=/^(?:0+|F+|[0-]+|[F-]+|DEFAULT STRING|TO BE FILLED BY O\.?E\.?M\.?|UNKNOWN|NONE|NOT SPECIFIED|SYSTEM SERIAL NUMBER)$/;
 export function normalize(value){
@@ -40,13 +41,13 @@ export const platformSources={
 };
 
 export function fingerprintFrom(machine,serial){
- const hash=createHash('sha256').update('hak-device-v1\n'+machine+'\n'+(serial||''),'utf8').digest();
+ const hash=createHash('sha256').update(BRAND.deviceDomain+machine+'\n'+(serial||''),'utf8').digest();
  return encode(hash.subarray(0,16));
 }
 let cached=null;
 export function machineFingerprint(sources=platformSources[process.platform]){
  if(sources===platformSources[process.platform]&&cached)return cached;
- if(!sources)throw new LicenseError('Hệ điều hành này chưa được hỗ trợ cấp phép HAK.','platform');
+ if(!sources)throw new LicenseError('Hệ điều hành này chưa được hỗ trợ cấp phép '+BRAND.name+'.','platform');
  const machine=sources.machine();
  if(!machine)throw new LicenseError('Không đọc được định danh hệ điều hành của máy.','machine');
  const value=fingerprintFrom(machine,sources.serial()||'');

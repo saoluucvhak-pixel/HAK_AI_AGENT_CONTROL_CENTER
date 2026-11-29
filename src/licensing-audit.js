@@ -23,6 +23,35 @@ export function proposeApp({repo,packageJson=null}){
  const slug=slugify(repo.replace(/^hak[_-]/i,''))||slugify(displayName)||'app';
  return {displayName,appId:'com.hakgroup.'+slug,source:build?.productName?'build.productName':'repository-name'};
 }
+// Standalone (non-HAK) licensing: own prefixes and issuer key, nothing shared with HAK.
+export function proposeStandalone({owner,repo,packageJson=null,overrides={}}){
+ const base=proposeApp({repo,packageJson});
+ let vendor=slugify(owner).replace(/-/g,'').slice(0,15);
+ if(vendor.length<2||/hak/.test(vendor)||/^[0-9]/.test(vendor))vendor=slugify(repo).replace(/-/g,'').slice(0,15);
+ if(vendor.length<2||/hak/.test(vendor)||/^[0-9]/.test(vendor))vendor='app';
+ const app=slugify(repo).replace(/hak/g,'')||'app';
+ return {displayName:overrides.displayName||base.displayName.replace(/hak/ig,'').trim()||repo,
+  appId:overrides.productId||`com.${vendor}.${app.slice(0,40)}`,source:base.source};
+}
+export function evaluateStandalone({files=[],sources=[],packageJson=null,repo,owner='',overrides={}}){
+ const has=re=>sources.some(s=>re.test(s.content||''));
+ const license=has(/setup-ed25519-v\d/)&&has(/-unlock-v\d/)&&has(/-setup-v\d/)?'present':(has(/ed25519/i)&&has(/licen[sc]e/i)&&has(/machine/i)?'partial':'missing');
+ const accounts=has(/hakaccount|account-mode|AccountStore|\.\w+account/i)&&has(/AccountStore|account-mode/i)?'present':'missing';
+ const issuerPage=files.some(f=>/(^|\/)[\w-]*-?license-issuer\.html$/i.test(f));
+ const legacyAccountHints=evaluateLicensing({files,sources,repo}).legacyAccountHints;
+ const status=license==='present'&&accounts==='present'&&issuerPage?'present':(license==='missing'&&accounts==='missing'&&!issuerPage?'missing':'partial');
+ return {status,license,accounts,issuerPage,legacyAccountHints,mode:'standalone',proposal:status==='present'?null:proposeStandalone({owner,repo,packageJson,overrides})};
+}
+export function standaloneQuestion(r,repoName){
+ if(r.status==='present')return null;
+ const p=r.proposal,todo=[];
+ if(r.license!=='present')todo.push('tạo giấy phép offline riêng (khóa Ed25519 riêng, không liên quan giấy phép HAK)');
+ if(!r.issuerPage)todo.push('tạo file HTML cấp phép riêng cho repo này');
+ if(r.accounts!=='present')todo.push('thêm lựa chọn khi cài: 1 người sử dụng (bỏ qua) hoặc dùng tài khoản đăng nhập');
+ const legacy=r.legacyAccountHints?.length?` Sẽ bỏ phân quyền và cách tạo tài khoản cũ (${r.legacyAccountHints.slice(0,3).join(', ')}).`:'';
+ return `Repo ${repoName} (ngoài HAK): ${todo.join('; ')}. Tên hiển thị "${p.displayName}", mã app ${p.appId}.${legacy} Thực hiện?`;
+}
+
 // Pure evaluation so it can be tested without network access.
 export function evaluateLicensing({files=[],sources=[],packageJson=null,repo}){
  const found={};
@@ -49,7 +78,7 @@ export function licensingQuestion(r,repoName){
  return `Repo ${repoName}: ${todo.join('; ')}. Tên hiển thị "${p.displayName}", mã app ${p.appId}.${legacy} Thực hiện? (Cặp mã app → tên cần gửi HAK thêm vào productNames của HTML quản trị.)`;
 }
 
-export async function auditRepoLicensing(targetRepo,{fetchImpl=fetch,token=process.env.GITHUB_TOKEN}={}){
+export async function auditRepoLicensing(targetRepo,{fetchImpl=fetch,token=process.env.GITHUB_TOKEN,mode='hak',overrides={}}={}){
  const ref=parseTargetRepo(targetRepo);
  if(LICENSE_EXEMPT_REPOS.includes(ref.fullName))return {repository:ref.fullName,status:'exempt',needsDecision:false,question:null};
  const headers={Accept:'application/vnd.github+json','User-Agent':'HAK-Operations-Dashboard'};
@@ -69,12 +98,23 @@ export async function auditRepoLicensing(targetRepo,{fetchImpl=fetch,token=proce
   let packageJson=null;
   const pj=sources.find(s=>s.path==='package.json');
   if(pj){try{packageJson=JSON.parse(pj.content);}catch{}}
-  const result=evaluateLicensing({files:paths,sources,packageJson,repo:ref.repo});
-  const question=licensingQuestion(result,ref.fullName);
+  const standalone=mode==='standalone';
+  const result=standalone?evaluateStandalone({files:paths,sources,packageJson,repo:ref.repo,owner:ref.owner,overrides}):evaluateLicensing({files:paths,sources,packageJson,repo:ref.repo});
+  const question=standalone?standaloneQuestion(result,ref.fullName):licensingQuestion(result,ref.fullName);
   return {repository:ref.fullName,...result,needsDecision:result.status!=='present',question,truncated:Boolean(tree.truncated)};
  }catch(error){
   return {repository:ref.fullName,status:'unknown',needsDecision:false,question:null,error:String(error.message||error)};
  }
+}
+
+export function standaloneMissionSection({repository,proposal,legacyAccountHints=[]}){
+ return [
+  `[STANDALONE_LICENSING_SETUP] ${repository} (ngoài HAK; không dùng khóa, mã hay HTML của HAK)`,
+  `Tên hiển thị: ${proposal.displayName} | Mã app: ${proposal.appId}`,
+  `Từ checkout HAK_AI_AGENT_CONTROL_CENTER chạy: node scripts/scaffold-standalone-licensing.mjs --name "${proposal.displayName}" --id ${proposal.appId} --out <thư mục repo đích>. Lệnh sinh src/licensing/* (giao thức, mã máy, lưu trữ bảo vệ, cổng chặn), web/activate.*, web/account.*, tools/<nha-phat-hanh>-license-issuer.html và docs/LICENSING.md với tiền tố, miền ký và khóa riêng.`,
+  `Tích hợp vào luồng khởi động thật của app đích (Setup nếu có bộ cài, và app chính): chặn chức năng làm việc đến khi hợp lệ; mọi lối mở trực tiếp phải qua kiểm tra. Chọn khi cài: 1 người sử dụng (Bỏ qua) hoặc sử dụng tài khoản đăng nhập (tạo tài khoản + mật khẩu)${legacyAccountHints.length?'; bỏ phân quyền và tạo tài khoản cũ: '+legacyAccountHints.join(', '):'; bỏ phân quyền và tạo tài khoản cũ nếu có'}.`,
+  `Khóa riêng chỉ nằm trong file sao lưu .key do HTML tạo trên máy quản trị; không commit. Chỉ commit src/licensing/issuer-public-key.jwk do quản trị cung cấp. Kiểm thử bằng khóa thử, mở PR, không phát hành.`
+ ].join('\n');
 }
 
 export function licensingMissionSection({repository,proposal,reference='skills/hak-offline-licensing/SKILL.md',legacyAccountHints=[]}){

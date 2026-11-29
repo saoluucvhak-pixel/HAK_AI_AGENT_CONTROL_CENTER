@@ -13,6 +13,14 @@ Phân quyền (role/permission) và chức năng tạo tài khoản cũ bị b�
 
 Bước kiểm tra repo HAK cũng đề xuất phần này khi repo chưa có. Mọi thay đổi chỉ là mã trên nhánh; **chưa phát hành** (không tag, không release).
 
+## Giấy phép riêng cho repo NGOÀI HAK (không liên quan giấy phép HAK)
+Chỉ khi operator tick **"Repo đích NGOÀI HAK"** và đồng ý với câu hỏi đề xuất. Không dùng khóa công khai, tiền tố (`HAK4.`/`HAKA4.`), miền ký, tên file hay HTML của HAK.
+- `src/standalone-licensing.js` sinh bộ riêng từ mẫu: `src/licensing/*` (cùng giao thức nhưng thương hiệu riêng trong `brand.js`: tiền tố `<NHAPHATHANH>1.`/`<NHAPHATHANH>A1.`, định dạng `<nhaphathanh>setup-ed25519-v1`, đuôi `.<nhaphathanh>setup`), `web/activate.*`, `web/account.*`, `tools/<nhaphathanh>-license-issuer.html`, `docs/LICENSING.md`. Mã app dạng `com.<nhaphathanh>.<ma-app>`; không cho dùng không gian tên HAK.
+- HTML cấp phép riêng chạy offline trong Chrome/Edge: tạo khóa Ed25519 riêng (bản sao lưu mã hóa `.<nhaphathanh>key`, mật khẩu ≥10 ký tự), xuất khóa công khai để lưu thành `src/licensing/issuer-public-key.jwk`, nhận mã yêu cầu, tạo mã phản hồi và file cấp phép (chỉ nhận đúng mã app của repo đó).
+- Chưa có `issuer-public-key.jwk` thì ứng dụng từ chối kích hoạt. Khóa riêng không commit.
+- Agent chạy: `node scripts/scaffold-standalone-licensing.mjs --name "<Tên>" --id com.<nha>.<app> --out <repo đích>`; sau đó tích hợp vào luồng khởi động và mở PR (vận hành hoàn toàn trên GitHub qua Control Center, không cần cài gì cục bộ).
+- API: `standaloneLicensing:true` thay cho `hakProject:true`; hai chế độ loại trừ nhau.
+
 ## Luồng
 1. Operator chọn repo đích và tick xác nhận HAK.
 2. `src/licensing-audit.js` đọc cây repo qua GitHub API (chỉ đọc), tìm dấu `HAK4.`, `hak-unlock-v4`, `hak-setup-v4`, `haksetup-ed25519-v4` và khóa công khai HAK.

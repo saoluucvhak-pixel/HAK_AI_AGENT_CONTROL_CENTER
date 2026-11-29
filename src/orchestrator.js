@@ -1,4 +1,4 @@
-import {auditRepoLicensing,licensingMissionSection} from './licensing-audit.js';
+import {auditRepoLicensing,licensingMissionSection,standaloneMissionSection} from './licensing-audit.js';
 import {parseTargetRepo} from './github.js';
 import {githubSourceInspection} from './github-source-inspection.js';
 import {githubFailedJobTriage} from './github-ci-triage.js';
@@ -39,6 +39,8 @@ export async function prepareRepoWorkflow({
  env=process.env,
  extraRepos=[],
  hakProject=false,
+ standaloneLicensing=false,
+ licensingOverrides={},
  licensingConfirmed=false,
  licensingAudit=auditRepoLicensing
 }={}){
@@ -120,11 +122,12 @@ export async function prepareRepoWorkflow({
   :workflowMode==='ui-unslop'?['ui','testing','quality']
   :workflowMode==='licensing-setup'?['backend','security','testing','quality']
   :[role];
- // Only when the operator confirmed this is a HAK project (hakProject=true). Other repos are never audited or asked.
- const licensing=hakProject===true&&includeRemoteSkills?await licensingAudit(ref.fullName,{fetchImpl,token}):{repository:ref.fullName,status:hakProject===true?'unknown':'not-applicable',needsDecision:false,question:null};
+ // Only on explicit operator choice: hakProject (HAK licensing) or standaloneLicensing (own licensing for a non-HAK repo).
+ const licensingMode=hakProject===true?'hak':standaloneLicensing===true?'standalone':null;
+ const licensing=licensingMode&&includeRemoteSkills?await licensingAudit(ref.fullName,{fetchImpl,token,mode:licensingMode,overrides:licensingOverrides}):{repository:ref.fullName,status:licensingMode?'unknown':'not-applicable',needsDecision:false,question:null};
  const licensingApproved=licensing.needsDecision&&(licensingConfirmed===true||workflowMode==='licensing-setup');
  let missionPrompt=buildSessionMissionPrompt({targetRepo:ref.fullName,goal:effectiveQuery,workflowMode,skills:resolvedSkills,recommendedRoles});
- if(licensingApproved)missionPrompt+='\n\n'+licensingMissionSection({repository:ref.fullName,proposal:licensing.proposal,legacyAccountHints:licensing.legacyAccountHints||[]});
+ if(licensingApproved)missionPrompt+='\n\n'+(licensingMode==='standalone'?standaloneMissionSection:licensingMissionSection)({repository:ref.fullName,proposal:licensing.proposal,legacyAccountHints:licensing.legacyAccountHints||[]});
 
  return {
   schemaVersion:1,

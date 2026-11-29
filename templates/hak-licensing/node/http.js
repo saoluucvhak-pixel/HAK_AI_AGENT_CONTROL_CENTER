@@ -1,10 +1,11 @@
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {LicenseError} from './protocol.js';
+import {BRAND} from './brand.js';
 
 const REVERIFY_MS=30000;
 // Activation page assets live next to this file's web/ folder (templates) or ../../web (scaffolded target).
-const asset=name=>fileURLToPath(new URL(process.env.HAK_LICENSE_WEB_DIR?'file://'+process.env.HAK_LICENSE_WEB_DIR.replace(/\/?$/,'/')+name:'../../web/'+name,import.meta.url));
+const asset=name=>fileURLToPath(new URL(process.env[BRAND.envPrefix+'_WEB_DIR']?'file://'+process.env[BRAND.envPrefix+'_WEB_DIR'].replace(/\/?$/,'/')+name:'../../web/'+name,import.meta.url));
 
 // Cached verification: full Ed25519/AES re-check at start and every 30s, plus an exact expiry check per request.
 export function createLicenseGuard(gate,{enforce=true,now=()=>Date.now()}={}){
@@ -34,7 +35,7 @@ export async function handleLicenseRoute(req,res,path,{gate,guard,origin}){
    try{
     if(path==='/api/license/request'){json(res,200,gate.beginActivation());return true;}
     const data=await body(req);
-    if(!data||typeof data!=='object'||typeof data.response!=='string'||typeof data.file!=='string')throw new LicenseError('Cần cả mã phản hồi HAKA4 và file .haksetup.');
+    if(!data||typeof data!=='object'||typeof data.response!=='string'||typeof data.file!=='string')throw new LicenseError(`Cần cả mã phản hồi ${BRAND.responsePrefix.replace(/\.$/,'')} và file ${BRAND.fileExt}.`);
     const result=gate.complete({response:data.response,file:Buffer.from(data.file,'base64')});
     guard.invalidate();
     json(res,200,{activated:true,...result});
@@ -52,6 +53,6 @@ export async function handleLicenseRoute(req,res,path,{gate,guard,origin}){
   res.writeHead(200,{'Content-Type':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'});
   res.end(await readFile(asset(path.slice(1))));return true;
  }
- json(res,423,{error:'Cần kích hoạt giấy phép HAK trước khi dùng chức năng làm việc.',activation:'/'});
+ json(res,423,{error:`Cần kích hoạt giấy phép ${BRAND.name} trước khi dùng chức năng làm việc.`,activation:'/'});
  return true;
 }

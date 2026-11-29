@@ -7,7 +7,7 @@ import {createHash,generateKeyPairSync} from 'node:crypto';
 import {createServer} from 'node:http';
 import {once} from 'node:events';
 import {createTestIssuer} from './helpers/hak-test-issuer.js';
-import {createLicenseGate,HAK_ISSUER_X,HAK_ISSUER_SHA256} from '../templates/hak-licensing/node/gate.js';
+import {createLicenseGate,ISSUER_X as HAK_ISSUER_X,ISSUER_SHA256 as HAK_ISSUER_SHA256} from '../templates/hak-licensing/node/gate.js';
 import {createStore} from '../templates/hak-licensing/node/store.js';
 import {createLicenseGuard,handleLicenseRoute} from '../templates/hak-licensing/node/http.js';
 import {fingerprintFrom,normalize} from '../templates/hak-licensing/node/machine-identity.js';

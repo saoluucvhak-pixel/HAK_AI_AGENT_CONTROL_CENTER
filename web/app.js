@@ -186,7 +186,7 @@ $('agent-job-form').addEventListener('submit',async e=>{
   const runId=Number.isSafeInteger(runIdRaw)&&runIdRaw>0?runIdRaw:undefined;
   const paths=$('job-paths').value.split(',').map(x=>x.trim()).filter(Boolean);
   const workflowMode=$('job-fix-verify')?.checked?'fix-and-verify':'single';
-  const send=extra=>fetch('/api/operator/jobs',{method:'POST',headers:{'Content-Type':'application/json','X-HAK-Operator-Token':operatorToken},body:JSON.stringify({title:$('job-title').value,description:$('job-description').value,role:$('job-role').value,targetRepo,commitSha,runId,paths,skills,workflowMode,confirm:$('job-confirm').checked,hakProject:Boolean($('job-hak-project')?.checked),...extra})});
+  const send=extra=>fetch('/api/operator/jobs',{method:'POST',headers:{'Content-Type':'application/json','X-HAK-Operator-Token':operatorToken},body:JSON.stringify({title:$('job-title').value,description:$('job-description').value,role:$('job-role').value,targetRepo,commitSha,runId,paths,skills,workflowMode,confirm:$('job-confirm').checked,hakProject:Boolean($('job-hak-project')?.checked),standaloneLicensing:Boolean($('job-standalone-licensing')?.checked)&&!$('job-hak-project')?.checked,...extra})});
   let r=await send({});
   let result=await r.json();
   if(r.status===409&&result.needsDecision==='licensing'){

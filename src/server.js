@@ -127,8 +127,8 @@ export const server=createServer(async(req,res)=>{
      if(!Array.isArray(body.skills)||body.skills.length>5||body.skills.some(s=>typeof s!=='string'||s.length>80))throw Error('Invalid skills list');
     }
    }catch{sendJson(res,400,{error:'Invalid task or missing confirmation'});return;}
-   if(body.hakProject===true&&typeof body.targetRepo==='string'&&body.targetRepo.trim()&&body.licensingConfirmed!==true&&body.licensingDeclined!==true){
-    const audit=await auditRepoLicensing(body.targetRepo.trim());
+   if((body.hakProject===true||body.standaloneLicensing===true)&&typeof body.targetRepo==='string'&&body.targetRepo.trim()&&body.licensingConfirmed!==true&&body.licensingDeclined!==true){
+    const audit=await auditRepoLicensing(body.targetRepo.trim(),{mode:body.hakProject===true?'hak':'standalone'});
     if(audit.needsDecision){sendJson(res,409,{needsDecision:'licensing',question:audit.question,licensing:audit});return;}
    }
    const id=randomBytes(12).toString('hex');
@@ -149,7 +149,7 @@ export const server=createServer(async(req,res)=>{
      let enrichedDescription=body.description;
      let roles=[body.role];
      if(targetRepo||requestedSkills.length>0||workflowMode!=='single'){
-      const wf=await prepareRepoWorkflow({targetRepo:targetRepo||'HAK_AI_AGENT_CONTROL_CENTER',commitSha,runId,paths,query:body.title+' '+body.description,role:body.role,workflowMode,requestedSkills,hakProject:body.hakProject===true,licensingConfirmed:body.licensingConfirmed===true,includeRemoteSkills:requestedSkills.length>0||Boolean(targetRepo)||workflowMode!=='single'});
+      const wf=await prepareRepoWorkflow({targetRepo:targetRepo||'HAK_AI_AGENT_CONTROL_CENTER',commitSha,runId,paths,query:body.title+' '+body.description,role:body.role,workflowMode,requestedSkills,hakProject:body.hakProject===true,standaloneLicensing:body.standaloneLicensing===true&&body.hakProject!==true,licensingConfirmed:body.licensingConfirmed===true,includeRemoteSkills:requestedSkills.length>0||Boolean(targetRepo)||workflowMode!=='single'});
       resolvedSkills=wf.skills;
       if(workflowMode!=='single')roles=wf.recommendedRoles;
       const ctxParts=[];
@@ -220,6 +220,7 @@ export const server=createServer(async(req,res)=>{
      workflowMode:ALLOWED_MODES.has(body.workflowMode)?body.workflowMode:'single',
      requestedSkills:Array.isArray(body.skills)?body.skills:[],
      hakProject:body.hakProject===true,
+     standaloneLicensing:body.standaloneLicensing===true&&body.hakProject!==true,
      licensingConfirmed:body.licensingConfirmed===true,
      includeRemoteSkills:body.includeRemoteSkills!==false
     });

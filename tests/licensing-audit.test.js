@@ -66,3 +66,48 @@ test('mission asks for 2 account modes, drops old roles, and forbids releasing',
  const wf=await prepareRepoWorkflow({targetRepo:'saoluucvhak-pixel/HAK_X',hakProject:true,licensingConfirmed:true,includeRemoteSkills:true,localSkillsDir:'./no-such-dir',fetchImpl:async()=>({ok:false,status:404,json:async()=>({})}),licensingAudit:audit});
  assert.match(wf.missionPrompt,/1 người sử dụng[\s\S]*Bỏ qua[\s\S]*tài khoản \+ mật khẩu[\s\S]*src\/roles\.js[\s\S]*không phát hành/);
 });
+
+// ---- Standalone (non-HAK) licensing proposal ----
+import {mkdtempSync,existsSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {evaluateStandalone,proposeStandalone} from '../src/licensing-audit.js';
+
+test('standalone proposal never uses the HAK namespace, even for HAK-owned owners',()=>{
+ const p=proposeStandalone({owner:'saoluucvhak-pixel',repo:'QL_KHO_Khach',packageJson:{build:{productName:'Kho Khách'}}});
+ assert.doesNotMatch(p.appId,/hak/i);
+ assert.match(p.appId,/^com\.[a-z][a-z0-9]+\.[a-z0-9-]+$/);
+ assert.equal(proposeStandalone({owner:'acme',repo:'inventory'}).appId,'com.acme.inventory');
+});
+test('non-HAK repo: asks for own license + own HTML issuer + account choice, only in standalone mode',async()=>{
+ const fetchImpl=fakeGithub({'src/main.js':'x','package.json':JSON.stringify({name:'inventory'})});
+ const asked=await auditRepoLicensing('acme/inventory',{fetchImpl,mode:'standalone'});
+ assert.equal(asked.status,'missing');assert.equal(asked.needsDecision,true);
+ assert.match(asked.question,/ngoài HAK.*riêng.*không liên quan giấy phép HAK.*HTML cấp phép riêng.*1 người sử dụng/);
+ assert.equal(asked.proposal.appId,'com.acme.inventory');
+ const full=await auditRepoLicensing('acme/inventory',{fetchImpl:fakeGithub({
+  'src/licensing/brand.js':'fileFormat:"acmesetup-ed25519-v1",x="-unlock-v1",y="-setup-v1"',
+  'src/licensing/account-store.js':'class AccountStore{}; account-mode',
+  'tools/acme-license-issuer.html':'<html>'}),mode:'standalone'});
+ assert.equal(full.status,'present');assert.equal(full.needsDecision,false);
+});
+test('workflow: standalone mode needs consent, then mission uses the scaffold script; no HAK mission',async()=>{
+ const audit=async(r,o)=>({repository:r,status:'missing',needsDecision:true,question:'?',mode:o.mode,legacyAccountHints:[],proposal:{displayName:'Inventory',appId:'com.acme.inventory'}});
+ const deps={targetRepo:'acme/inventory',standaloneLicensing:true,includeRemoteSkills:true,localSkillsDir:'./no-such-dir',fetchImpl:async()=>({ok:false,status:404,json:async()=>({})}),licensingAudit:audit};
+ const asked=await prepareRepoWorkflow(deps);
+ assert.equal(asked.readyForExecution,false);
+ const yes=await prepareRepoWorkflow({...deps,licensingConfirmed:true});
+ assert.match(yes.missionPrompt,/STANDALONE_LICENSING_SETUP[\s\S]*scaffold-standalone-licensing\.mjs[\s\S]*com\.acme\.inventory[\s\S]*không phát hành/);
+ assert.doesNotMatch(yes.missionPrompt,/HAK_LICENSING_SETUP/);
+ const none=await prepareRepoWorkflow({...deps,standaloneLicensing:false});
+ assert.equal(none.licensing.status,'not-applicable');
+});
+test('scaffold CLI writes the repo files and refuses to overwrite',()=>{
+ const out=mkdtempSync(join(tmpdir(),'scaffold-'));
+ const run=()=>spawnSync(process.execPath,['scripts/scaffold-standalone-licensing.mjs','--name','Inventory','--id','com.acme.inventory','--out',out],{encoding:'utf8'});
+ const a=run();assert.equal(a.status,0,a.stderr);
+ assert.ok(existsSync(join(out,'tools/acme-license-issuer.html')));assert.ok(existsSync(join(out,'src/licensing/brand.js')));
+ assert.notEqual(run().status,0);
+ assert.notEqual(spawnSync(process.execPath,['scripts/scaffold-standalone-licensing.mjs','--name','X','--id','com.hakgroup.x','--out',out],{encoding:'utf8'}).status,0);
+});
