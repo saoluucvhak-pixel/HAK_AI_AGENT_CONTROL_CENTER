@@ -23,6 +23,7 @@ import {probeTools} from './readiness-probes.js';
 import {evidenceSnapshot} from './evidence.js';
 import {launchOrcaAgent} from './orca-probe.js';
 import {executeWithExternalFallback} from './tool-runner.js';
+import {auditRepoLicensing} from './licensing-audit.js';
 const htmlPath=fileURLToPath(new URL('../web/index.html',import.meta.url));
 const port=Number(process.env.PORT||4317);
 if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Invalid PORT');
@@ -126,13 +127,17 @@ export const server=createServer(async(req,res)=>{
      if(!Array.isArray(body.skills)||body.skills.length>5||body.skills.some(s=>typeof s!=='string'||s.length>80))throw Error('Invalid skills list');
     }
    }catch{sendJson(res,400,{error:'Invalid task or missing confirmation'});return;}
+   if(body.hakProject===true&&typeof body.targetRepo==='string'&&body.targetRepo.trim()&&body.licensingConfirmed!==true&&body.licensingDeclined!==true){
+    const audit=await auditRepoLicensing(body.targetRepo.trim());
+    if(audit.needsDecision){sendJson(res,409,{needsDecision:'licensing',question:audit.question,licensing:audit});return;}
+   }
    const id=randomBytes(12).toString('hex');
    const targetRepo=typeof body.targetRepo==='string'&&body.targetRepo.trim()?parseTargetRepo(body.targetRepo.trim()).fullName:null;
    const requestedSkills=Array.isArray(body.skills)?body.skills.map(s=>s.trim()).filter(Boolean):[];
    const commitSha=typeof body.commitSha==='string'&&/^[a-f0-9]{40}$/.test(body.commitSha.trim())?body.commitSha.trim():null;
    const runId=Number.isSafeInteger(body.runId)&&body.runId>0?body.runId:null;
    const paths=Array.isArray(body.paths)?body.paths.filter(p=>typeof p==='string'&&p.trim()).slice(0,10):[];
-   const ALLOWED_MODES=new Set(['single','fix-and-verify','security-audit','accounting-audit','excel-import','ui-unslop']);
+   const ALLOWED_MODES=new Set(['single','fix-and-verify','security-audit','accounting-audit','excel-import','ui-unslop','licensing-setup']);
    const workflowMode=ALLOWED_MODES.has(body.workflowMode)?body.workflowMode:'single';
    const job={id,title:body.title.trim(),targetRepo,status:'running',steps:[],error:null};
    try{await persistJob(job)}catch{sendJson(res,503,{error:'Local job storage unavailable'});return;}
@@ -144,7 +149,7 @@ export const server=createServer(async(req,res)=>{
      let enrichedDescription=body.description;
      let roles=[body.role];
      if(targetRepo||requestedSkills.length>0||workflowMode!=='single'){
-      const wf=await prepareRepoWorkflow({targetRepo:targetRepo||'HAK_AI_AGENT_CONTROL_CENTER',commitSha,runId,paths,query:body.title+' '+body.description,role:body.role,workflowMode,requestedSkills,includeRemoteSkills:requestedSkills.length>0||Boolean(targetRepo)||workflowMode!=='single'});
+      const wf=await prepareRepoWorkflow({targetRepo:targetRepo||'HAK_AI_AGENT_CONTROL_CENTER',commitSha,runId,paths,query:body.title+' '+body.description,role:body.role,workflowMode,requestedSkills,hakProject:body.hakProject===true,licensingConfirmed:body.licensingConfirmed===true,includeRemoteSkills:requestedSkills.length>0||Boolean(targetRepo)||workflowMode!=='single'});
       resolvedSkills=wf.skills;
       if(workflowMode!=='single')roles=wf.recommendedRoles;
       const ctxParts=[];
@@ -204,7 +209,7 @@ export const server=createServer(async(req,res)=>{
     parseTargetRepo(body.targetRepo);
    }catch{sendJson(res,400,{error:'Invalid workflow preparation request'});return;}
    try{
-    const ALLOWED_MODES=new Set(['single','fix-and-verify','security-audit','accounting-audit','excel-import','ui-unslop']);
+    const ALLOWED_MODES=new Set(['single','fix-and-verify','security-audit','accounting-audit','excel-import','ui-unslop','licensing-setup']);
     const wf=await prepareRepoWorkflow({
      targetRepo:body.targetRepo,
      commitSha:typeof body.commitSha==='string'?body.commitSha:null,
@@ -214,6 +219,8 @@ export const server=createServer(async(req,res)=>{
      role:typeof body.role==='string'?body.role:'backend',
      workflowMode:ALLOWED_MODES.has(body.workflowMode)?body.workflowMode:'single',
      requestedSkills:Array.isArray(body.skills)?body.skills:[],
+     hakProject:body.hakProject===true,
+     licensingConfirmed:body.licensingConfirmed===true,
      includeRemoteSkills:body.includeRemoteSkills!==false
     });
     sendJson(res,200,wf);

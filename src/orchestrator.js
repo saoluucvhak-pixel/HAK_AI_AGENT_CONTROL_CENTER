@@ -1,3 +1,4 @@
+import {auditRepoLicensing,licensingMissionSection} from './licensing-audit.js';
 import {parseTargetRepo} from './github.js';
 import {githubSourceInspection} from './github-source-inspection.js';
 import {githubFailedJobTriage} from './github-ci-triage.js';
@@ -36,7 +37,10 @@ export async function prepareRepoWorkflow({
  fetchImpl=fetch,
  token=process.env.GITHUB_TOKEN,
  env=process.env,
- extraRepos=[]
+ extraRepos=[],
+ hakProject=false,
+ licensingConfirmed=false,
+ licensingAudit=auditRepoLicensing
 }={}){
  const ref=parseTargetRepo(targetRepo);
  let ciTriage=null;
@@ -114,8 +118,13 @@ export async function prepareRepoWorkflow({
   :workflowMode==='accounting-audit'?['data','testing','quality']
   :workflowMode==='excel-import'?['data','ui','testing','quality']
   :workflowMode==='ui-unslop'?['ui','testing','quality']
+  :workflowMode==='licensing-setup'?['backend','security','testing','quality']
   :[role];
- const missionPrompt=buildSessionMissionPrompt({targetRepo:ref.fullName,goal:effectiveQuery,workflowMode,skills:resolvedSkills,recommendedRoles});
+ // Only when the operator confirmed this is a HAK project (hakProject=true). Other repos are never audited or asked.
+ const licensing=hakProject===true&&includeRemoteSkills?await licensingAudit(ref.fullName,{fetchImpl,token}):{repository:ref.fullName,status:hakProject===true?'unknown':'not-applicable',needsDecision:false,question:null};
+ const licensingApproved=licensing.needsDecision&&(licensingConfirmed===true||workflowMode==='licensing-setup');
+ let missionPrompt=buildSessionMissionPrompt({targetRepo:ref.fullName,goal:effectiveQuery,workflowMode,skills:resolvedSkills,recommendedRoles});
+ if(licensingApproved)missionPrompt+='\n\n'+licensingMissionSection({repository:ref.fullName,proposal:licensing.proposal});
 
  return {
   schemaVersion:1,
@@ -130,7 +139,8 @@ export async function prepareRepoWorkflow({
   ciTriage,
   inspection,
   missionPrompt,
-  readyForExecution:true,
+  licensing:{...licensing,confirmed:licensingApproved},
+  readyForExecution:!(licensing.needsDecision&&!licensingApproved),
   requiresHumanApproval:true
  };
 }

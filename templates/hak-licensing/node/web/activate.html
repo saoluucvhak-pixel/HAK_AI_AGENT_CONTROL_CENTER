@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Kích hoạt HAK</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div><h1 id="app-name">HAK</h1><p>Kích hoạt giấy phép offline</p></div></header>
+  <main>
+    <section class="panel-card">
+      <p id="lock-reason" role="status"></p>
+      <h2>Bước 1 · Gửi mã yêu cầu cho HAK</h2>
+      <p>Mã gắn với máy và ứng dụng này. Giữ trang này mở cho đến khi nạp phản hồi.</p>
+      <textarea id="request" readonly rows="4" aria-label="Mã yêu cầu HAK4"></textarea>
+      <div><button id="copy" type="button">Sao chép mã yêu cầu</button> <button id="renew" type="button">Tạo mã yêu cầu mới</button></div>
+      <h2>Bước 2 · Nạp phản hồi của HAK</h2>
+      <form id="activate" class="form-stack">
+        <label>Mã phản hồi HAKA4 <textarea id="response" rows="3" required placeholder="HAKA4...."></textarea></label>
+        <label>File .haksetup <input id="file" type="file" accept=".haksetup" required></label>
+        <button type="submit">Kích hoạt</button>
+      </form>
+      <p id="message" role="alert"></p>
+    </section>
+  </main>
+  <script src="/activate.js"></script>
+</body>
+</html>

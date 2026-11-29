@@ -8,6 +8,10 @@ Agent tích hợp cấp phép HAK v4 lấy [HAK-PublicKey.jwk](https://raw.githu
 
 Khóa là Ed25519 public JWK. SHA-256 của 32 byte thu được khi giải mã Base64URL trường `x` là `d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a`. HAK giữ bản sao phục hồi `.hakkey` và mật khẩu tại máy quản trị.
 
+## Kiểm tra và tạo cấp phép cho repo HAK khác
+
+Control Center và HAK_AI_SKILLS không bị khóa. Khi giao việc cho repo đích mà operator xác nhận là ứng dụng của HAK, Control Center kiểm tra cấp phép offline HAK v4 và hỏi tạo nếu thiếu; repo ngoài HAK không bị hỏi. Xem [docs/HAK_LICENSING.md](docs/HAK_LICENSING.md).
+
 ## Windows quick start
 
 Install Node.js 22+ once, then double-click `HAK_START_WINDOWS.cmd`. It starts the local dashboard at http://127.0.0.1:4317 and opens your browser. If HAK is already running, it opens the existing instance; if another program owns the port, it refuses to connect to it. Task Observer status reads require no manual token. Sending agent events still requires a configured bearer token. This is not a Windows installer or an acceptance of external AI agents.

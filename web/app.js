@@ -186,8 +186,15 @@ $('agent-job-form').addEventListener('submit',async e=>{
   const runId=Number.isSafeInteger(runIdRaw)&&runIdRaw>0?runIdRaw:undefined;
   const paths=$('job-paths').value.split(',').map(x=>x.trim()).filter(Boolean);
   const workflowMode=$('job-fix-verify')?.checked?'fix-and-verify':'single';
-  const r=await fetch('/api/operator/jobs',{method:'POST',headers:{'Content-Type':'application/json','X-HAK-Operator-Token':operatorToken},body:JSON.stringify({title:$('job-title').value,description:$('job-description').value,role:$('job-role').value,targetRepo,commitSha,runId,paths,skills,workflowMode,confirm:$('job-confirm').checked})});
-  const result=await r.json();
+  const send=extra=>fetch('/api/operator/jobs',{method:'POST',headers:{'Content-Type':'application/json','X-HAK-Operator-Token':operatorToken},body:JSON.stringify({title:$('job-title').value,description:$('job-description').value,role:$('job-role').value,targetRepo,commitSha,runId,paths,skills,workflowMode,confirm:$('job-confirm').checked,hakProject:Boolean($('job-hak-project')?.checked),...extra})});
+  let r=await send({});
+  let result=await r.json();
+  if(r.status===409&&result.needsDecision==='licensing'){
+   // Target repo lacks HAK licensing: ask the operator, then create it (or continue without).
+   const create=window.confirm(result.question+'\n\nOK = tạo chức năng cấp phép · Hủy = tiếp tục không tạo');
+   r=await send(create?{licensingConfirmed:true}:{licensingDeclined:true});
+   result=await r.json();
+  }
   if(!r.ok)throw Error(result.error||'Request failed');
   $('job-message').textContent='Đã nhận công việc '+result.id+'. Nhấn Cập nhật công việc để xem kết quả.';
   await refreshJobs();
