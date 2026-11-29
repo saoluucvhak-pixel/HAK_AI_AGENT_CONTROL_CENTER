@@ -22,7 +22,7 @@ function gate({machine=MACHINE,product=PRODUCT,dir=mkdtempSync(join(tmpdir(),'ha
  // Linux/macOS sealed store; Windows DPAPI is exercised on the Windows CI runner.
  return {dir,gate:createLicenseGate({issuer:{x,qa:true},machine,product,now,store:createStore({directory:dir,product,machine})})};
 }
-const activate=(g,opts)=>{const {request}=g.beginActivation();return g.complete({response:issuer.response(request),file:issuer.setup(request,opts)});};
+const activate=(g,opts)=>{const {request}=g.beginActivation();return g.complete({mode:'new',response:issuer.response(request),file:issuer.setup(request,opts)});};
 
 test('embedded public key is the official HAK key (SHA-256 matches published value)',()=>{
  const file=JSON.parse(readFileSync(new URL('../config/licensing/HAK-PublicKey.jwk',import.meta.url),'utf8'));
@@ -54,37 +54,37 @@ test('rejects: other machine, other app, stale request, expired, future, tampere
  // other machine
  const otherMachine=gate({machine:fingerprintFrom('OTHER','X')});
  const rOther=otherMachine.gate.beginActivation().request;
- assert.throws(()=>otherMachine.gate.complete({response:issuer.response(rOther),file:issuer.setup(request)}),/yêu cầu khác/);
+ assert.throws(()=>otherMachine.gate.complete({mode:'new',response:issuer.response(rOther),file:issuer.setup(request)}),/yêu cầu khác/);
  // other app: response issued for a request built by a different product
  const otherApp=gate({product:'com.hakgroup.other'});
  const rApp=otherApp.gate.beginActivation().request;
- assert.throws(()=>base.complete({response:issuer.response(request),file:issuer.setup(rApp)}),/yêu cầu khác/);
+ assert.throws(()=>base.complete({mode:'new',response:issuer.response(request),file:issuer.setup(rApp)}),/yêu cầu khác/);
  // product mismatch inside a genuinely signed request for another app
  const foreign=newSession({product:'com.hakgroup.other',machine:MACHINE});
  const g2=gate().gate;g2.beginActivation();
  // stale request: new request replaces pending, old file no longer accepted
  const g3=gate().gate;const old=g3.beginActivation().request;g3.beginActivation();
- assert.throws(()=>g3.complete({response:issuer.response(old),file:issuer.setup(old)}),/HAK|yêu cầu khác|chữ ký/);
+ assert.throws(()=>g3.complete({mode:'new',response:issuer.response(old),file:issuer.setup(old)}),/HAK|yêu cầu khác|chữ ký/);
  // expired / not yet valid
  const now=Math.floor(Date.now()/1000);
  const g4=gate().gate,r4=g4.beginActivation().request;
- assert.throws(()=>g4.complete({response:issuer.response(r4),file:issuer.setup(r4,{issuedAt:now-200,expiresAt:now-10})}),/hết hạn/);
+ assert.throws(()=>g4.complete({mode:'new',response:issuer.response(r4),file:issuer.setup(r4,{issuedAt:now-200,expiresAt:now-10})}),/hết hạn/);
  const r5=g4.beginActivation().request;
- assert.throws(()=>g4.complete({response:issuer.response(r5),file:issuer.setup(r5,{issuedAt:now+500,expiresAt:now+900})}),/hết hạn|chưa có hiệu lực/);
+ assert.throws(()=>g4.complete({mode:'new',response:issuer.response(r5),file:issuer.setup(r5,{issuedAt:now+500,expiresAt:now+900})}),/hết hạn|chưa có hiệu lực/);
  // tampered response signature / file body / signature
  const g6=gate().gate,r6=g6.beginActivation().request;
  const resp=issuer.response(r6),bad='HAKA4.'+flip(resp.slice(6));
- assert.throws(()=>g6.complete({response:bad,file:issuer.setup(r6)}),/chữ ký/);
+ assert.throws(()=>g6.complete({mode:'new',response:bad,file:issuer.setup(r6)}),/chữ ký/);
  const env=JSON.parse(issuer.setup(r6));env.body=env.body.slice(0,-3)+(env.body.endsWith('AAA')?'BBB':'AAA');
- assert.throws(()=>g6.complete({response:issuer.response(r6),file:Buffer.from(JSON.stringify(env))}),/chữ ký|không hợp lệ/);
+ assert.throws(()=>g6.complete({mode:'new',response:issuer.response(r6),file:Buffer.from(JSON.stringify(env))}),/chữ ký|không hợp lệ/);
  const env2=JSON.parse(issuer.setup(r6));env2.signature=flip(env2.signature);
- assert.throws(()=>g6.complete({response:issuer.response(r6),file:Buffer.from(JSON.stringify(env2))}),/chữ ký/);
+ assert.throws(()=>g6.complete({mode:'new',response:issuer.response(r6),file:Buffer.from(JSON.stringify(env2))}),/chữ ký/);
  // response (HAKA4) alone or file alone is not enough
- assert.throws(()=>g6.complete({response:'',file:issuer.setup(r6)}),/HAKA4/);
- assert.throws(()=>g6.complete({response:issuer.response(r6),file:Buffer.alloc(0)}),/\.haksetup/);
+ assert.throws(()=>g6.complete({mode:'new',response:'',file:issuer.setup(r6)}),/HAKA4/);
+ assert.throws(()=>g6.complete({mode:'new',response:issuer.response(r6),file:Buffer.alloc(0)}),/\.haksetup/);
  // signed by a different key
  const rogue=createTestIssuer();
- assert.throws(()=>g6.complete({response:rogue.response(r6),file:rogue.setup(r6)}),/chữ ký/);
+ assert.throws(()=>g6.complete({mode:'new',response:rogue.response(r6),file:rogue.setup(r6)}),/chữ ký/);
  void file;void response;void foreign;
  assert.equal(g6.check().ok,false);
 });
@@ -103,8 +103,8 @@ test('stored license is re-checked: moved to another machine or expired later is
 test('reinstall needs a new approval: pending request is single-use and license is cleared by new request flow',()=>{
  const {gate:g}=gate();
  const first=g.beginActivation().request;
- g.complete({response:issuer.response(first),file:issuer.setup(first)});
- assert.throws(()=>g.complete({response:issuer.response(first),file:issuer.setup(first)}),/Không có yêu cầu/);
+ g.complete({mode:'new',response:issuer.response(first),file:issuer.setup(first)});
+ assert.throws(()=>g.complete({mode:'new',response:issuer.response(first),file:issuer.setup(first)}),/Không có yêu cầu/);
  assert.notEqual(g.beginActivation().request,first);
 });
 test('real HTTP: direct launch is locked (423) until activated, then opens',async()=>{
@@ -126,7 +126,7 @@ test('real HTTP: direct launch is locked (423) until activated, then opens',asyn
   const {request}=await (await fetch(base+'/api/license/request',{method:'POST',headers:{origin:base}})).json();
   const bad=await fetch(base+'/api/license/activate',{method:'POST',headers:{origin:base},body:JSON.stringify({response:issuer.response(request),file:''})});
   assert.equal(bad.status,422);
-  const ok=await fetch(base+'/api/license/activate',{method:'POST',headers:{origin:base},body:JSON.stringify({response:issuer.response(request),file:issuer.setup(request).toString('base64')})});
+  const ok=await fetch(base+'/api/license/activate',{method:'POST',headers:{origin:base},body:JSON.stringify({mode:'new',response:issuer.response(request),file:issuer.setup(request).toString('base64')})});
   assert.equal(ok.status,200);
   assert.equal(await (await fetch(base+'/api/work')).text(),'WORK');
  }finally{await new Promise(r=>server.close(r));}
@@ -218,7 +218,7 @@ test('the issuer key cannot be replaced through the environment (CI=true, NODE_E
   const g=createLicenseGate({machine:MACHINE,product:PRODUCT,store:createStore({directory:dir,product:PRODUCT,machine:MACHINE})});
   assert.equal(g.status().qa,false);
   const {request}=g.beginActivation();
-  assert.throws(()=>g.complete({response:rogue.response(request),file:rogue.setup(request)}),e=>e.code==='signature');
+  assert.throws(()=>g.complete({mode:'new',response:rogue.response(request),file:rogue.setup(request)}),e=>e.code==='signature');
   assert.equal(g.check().ok,false);
  }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
 });

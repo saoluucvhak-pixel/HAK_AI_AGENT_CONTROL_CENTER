@@ -15,6 +15,7 @@ export const BRAND=Object.freeze({
  fileExt:'.haksetup',
  licenseFile:'license.haklic',
  accountFile:'account.hakaccount',
+ companyFile:'company.hakcompany',
  pendingFile:'pending.hakreq',
  envPrefix:'HAK_LICENSE',
  cookie:'hak_session',

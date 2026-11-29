@@ -13,6 +13,7 @@ export const LICENSE_MARKERS=Object.freeze({
  accountMode:/hakaccount|account-mode|AccountStore/i,
  recovery:/AUTH_RESET_BY_LICENSE|RecoveryFlow|recover[./]start/,
  multiAccount:/addAccount|removeAccount|api\/account\/users|multi-?account/i,
+ companyBinding:/company-mismatch|company-unbound|assertSameCompany|companyFromConfig/,
  publicKey:/aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E|d30874bfa60984599b21222284e9b1a14bcd41146f947771531b99b3cf07b34a/
 });
 const SOURCE_FILE=/\.(?:js|mjs|cjs|ts|cs|py|java|kt|go|rs|json|jwk)$/i;
@@ -28,8 +29,8 @@ export function proposeApp({repo,packageJson=null}){
  return {displayName,appId:'com.hakgroup.'+slug,source:build?.productName?'build.productName':'repository-name'};
 }
 // The three install/recovery functions the audit reports on: license install, accounts (one user or many), recovery.
-export function capabilitySummary({license,accounts,multiAccount,recovery}){
- return {licenseInstall:license,accountChoice:accounts,multiAccount,passwordRecovery:recovery};
+export function capabilitySummary({license,accounts,multiAccount,recovery,companyBinding}){
+ return {licenseInstall:license,accountChoice:accounts,multiAccount,passwordRecovery:recovery,companyBinding};
 }
 
 // Review checklist (a-e). 'block' items stop a release; 'warn' items must be fixed or justified.
@@ -77,10 +78,11 @@ export function evaluateStandalone({files=[],sources=[],packageJson=null,repo,ow
  const accounts=has(/hakaccount|account-mode|AccountStore|\.\w+account/i)&&has(/AccountStore|account-mode/i)?'present':'missing';
  const recovery=has(/AUTH_RESET_BY_LICENSE|RecoveryFlow|recover[./]start/)?'present':'missing';
  const multiAccount=has(/addAccount|removeAccount|api\/account\/users|multi-?account/i)?'present':'missing';
+ const companyBinding=has(/company-mismatch|company-unbound|assertSameCompany|companyFromConfig/)?'present':'missing';
  const issuerPage=files.some(f=>/(^|\/)[\w-]*-?license-issuer\.html$/i.test(f));
  const legacyAccountHints=evaluateLicensing({files,sources,repo}).legacyAccountHints;
- const status=license==='present'&&accounts==='present'&&multiAccount==='present'&&recovery==='present'&&issuerPage?'present':(license==='missing'&&accounts==='missing'&&recovery==='missing'&&!issuerPage?'missing':'partial');
- return {status,license,accounts,multiAccount,recovery,capabilities:capabilitySummary({license,accounts,multiAccount,recovery}),issuerPage,checklist:auditChecklist({files,sources,accounts,recovery}),legacyAccountHints,mode:'standalone',proposal:status==='present'?null:proposeStandalone({owner,repo,packageJson,overrides})};
+ const status=license==='present'&&accounts==='present'&&multiAccount==='present'&&recovery==='present'&&companyBinding==='present'&&issuerPage?'present':(license==='missing'&&accounts==='missing'&&recovery==='missing'&&companyBinding==='missing'&&!issuerPage?'missing':'partial');
+ return {status,license,accounts,multiAccount,recovery,companyBinding,capabilities:capabilitySummary({license,accounts,multiAccount,recovery,companyBinding}),issuerPage,checklist:auditChecklist({files,sources,accounts,recovery}),legacyAccountHints,mode:'standalone',proposal:status==='present'?null:proposeStandalone({owner,repo,packageJson,overrides})};
 }
 export function standaloneQuestion(r,repoName){
  if(r.status==='present')return null;
@@ -90,6 +92,7 @@ export function standaloneQuestion(r,repoName){
  if(r.accounts!=='present')todo.push('thêm lựa chọn khi cài: 1 người sử dụng (bỏ qua) hoặc dùng tài khoản đăng nhập');
  if(r.accounts==='present'&&r.multiAccount!=='present')todo.push('hỗ trợ nhiều tài khoản đăng nhập (tài khoản đầu là quản trị)');
  if(r.recovery!=='present')todo.push('thêm "Quên mật khẩu quản trị" phục hồi bằng giấy phép riêng của repo');
+ if(r.companyBinding!=='present')todo.push('gắn thông tin công ty lấy từ giấy phép: tùy chọn "Cài mới" hoặc "Cập nhật thay đổi", đối chiếu mã số thuế khi cài, khi phục hồi mật khẩu và mỗi lần chạy với dữ liệu trên máy, báo rõ lý do khi không khớp');
  const legacy=r.legacyAccountHints?.length?` Sẽ bỏ phân quyền và cách tạo tài khoản cũ (${r.legacyAccountHints.slice(0,3).join(', ')}).`:'';
  const flagged=(r.checklist||[]).filter(c=>c.id!=='no-recovery');
  const notes=flagged.length?` Rà soát phát hiện: ${flagged.map(c=>c.level+': '+c.id).join(', ')}.`:'';
@@ -107,13 +110,14 @@ export function evaluateLicensing({files=[],sources=[],packageJson=null,repo}){
  const accounts=found.accountMode?'present':'missing';
  const recovery=found.recovery?'present':'missing';
  const multiAccount=found.multiAccount?'present':'missing';
+ const companyBinding=found.companyBinding?'present':'missing';
  // Old role/permission/user-creation code is retired by the 2-mode account scheme.
  const legacyAccountHints=[...new Set([
   ...files.filter(f=>/(^|\/)(roles?|permissions?|users?|register|signup)[^/]*\.(?:js|ts|cs|py|html)$/i.test(f)),
   ...sources.filter(s=>/\b(hasPermission|isAdmin|createUser|assignRole|userRole)\b/.test(s.content||'')).map(s=>s.path).filter(Boolean)
  ])].slice(0,20);
- const status=license==='present'&&accounts==='present'&&multiAccount==='present'&&recovery==='present'?'present':(license==='missing'&&accounts==='missing'&&recovery==='missing'?'missing':'partial');
- return {status,license,accounts,multiAccount,recovery,capabilities:capabilitySummary({license,accounts,multiAccount,recovery}),checklist:auditChecklist({files,sources,accounts,recovery}),markers:found,publicKeyFile:keyFile,legacyAccountHints,proposal:status==='present'?null:proposeApp({repo,packageJson})};
+ const status=license==='present'&&accounts==='present'&&multiAccount==='present'&&recovery==='present'&&companyBinding==='present'?'present':(license==='missing'&&accounts==='missing'&&recovery==='missing'&&companyBinding==='missing'?'missing':'partial');
+ return {status,license,accounts,multiAccount,recovery,companyBinding,capabilities:capabilitySummary({license,accounts,multiAccount,recovery,companyBinding}),checklist:auditChecklist({files,sources,accounts,recovery}),markers:found,publicKeyFile:keyFile,legacyAccountHints,proposal:status==='present'?null:proposeApp({repo,packageJson})};
 }
 export function licensingQuestion(r,repoName){
  if(r.status==='present')return null;
@@ -122,6 +126,7 @@ export function licensingQuestion(r,repoName){
  if(r.accounts!=='present')todo.push('thêm lựa chọn khi cài: 1 người sử dụng (bỏ qua, không cần tài khoản/mật khẩu) hoặc sử dụng tài khoản đăng nhập (tạo tài khoản + mật khẩu; đổi được trong Cấu hình)');
  if(r.accounts==='present'&&r.multiAccount!=='present')todo.push('hỗ trợ nhiều tài khoản đăng nhập (tài khoản đầu là quản trị, quản trị thêm/xóa/đổi mật khẩu)');
  if(r.recovery!=='present')todo.push('thêm "Quên mật khẩu quản trị" phục hồi bằng giấy phép (mã dùng một lần, ngoài kênh API chung)');
+ if(r.companyBinding!=='present')todo.push('gắn thông tin công ty lấy từ giấy phép: tùy chọn "Cài mới" hoặc "Cập nhật thay đổi", đối chiếu mã số thuế khi cài, khi phục hồi mật khẩu và mỗi lần chạy với dữ liệu trên máy, báo rõ lý do khi không khớp');
  const legacy=r.legacyAccountHints?.length?` Sẽ bỏ phân quyền và cách tạo tài khoản cũ (${r.legacyAccountHints.slice(0,3).join(', ')}${r.legacyAccountHints.length>3?'…':''}).`:'';
  const flagged=(r.checklist||[]).filter(c=>c.id!=='no-recovery');
  const notes=flagged.length?` Rà soát phát hiện: ${flagged.map(c=>c.level+': '+c.id).join(', ')}.`:'';
@@ -163,6 +168,7 @@ export function standaloneMissionSection({repository,proposal,legacyAccountHints
   `Tên hiển thị: ${proposal.displayName} | Mã app: ${proposal.appId}`,
   `Từ checkout HAK_AI_AGENT_CONTROL_CENTER chạy: node scripts/scaffold-standalone-licensing.mjs --name "${proposal.displayName}" --id ${proposal.appId} --out <thư mục repo đích>. Lệnh sinh src/licensing/* (giao thức, mã máy, lưu trữ bảo vệ, cổng chặn), web/activate.*, web/account.*, tools/<nha-phat-hanh>-license-issuer.html và docs/LICENSING.md với tiền tố, miền ký và khóa riêng.`,
   `Tích hợp vào luồng khởi động thật của app đích (Setup nếu có bộ cài, và app chính): chặn chức năng làm việc đến khi hợp lệ; mọi lối mở trực tiếp phải qua kiểm tra. Chọn khi cài: 1 người sử dụng (Bỏ qua) hoặc sử dụng tài khoản đăng nhập (một hoặc nhiều tài khoản; tài khoản đầu là quản trị, quản trị thêm/xóa/đổi mật khẩu; tạo tài khoản + mật khẩu)${legacyAccountHints.length?'; bỏ phân quyền và tạo tài khoản cũ: '+legacyAccountHints.join(', '):'; bỏ phân quyền và tạo tài khoản cũ nếu có'}.`,
+  `Thông tin công ty: chỉ lấy từ giấy phép (payload cấu hình phẳng {TenCty, MST, DiaChi, SDT, ...}, mỗi lần đổi phải cấp lại mã và file); app không có chỗ sửa. Khi cài chọn \"Cài mới\" (thông tin công ty đúng như giấy phép; không đè dữ liệu của công ty khác) hoặc \"Cập nhật thay đổi\" (đối chiếu mã số thuế với dữ liệu trên máy). Phục hồi mật khẩu quản trị và mỗi lần mở app đều đối chiếu mã số thuế của giấy phép với dữ liệu gắn trên máy và dữ liệu của app; không khớp thì khóa app, đề nghị cấp phép lại và nêu rõ lý do (mẫu company.js, gate.js).`,
   `Phục hồi mật khẩu quản trị bằng giấy phép (nếu thiếu): làm theo templates/hak-licensing/PROMPT_PHUC_HOI_BANG_GIAY_PHEP.md và mẫu recovery.js: mã phục hồi dùng một lần trong bộ nhớ (32 byte, 10 phút), kênh recover.* ngoài API chung, chỉ khi tài khoản đăng nhập bật, nhật ký AUTH_RESET_BY_LICENSE. Rà soát: bản phát hành không chứa policy.qa.json hay lệnh --qa-*; Windows lưu bằng DPAPI trực tiếp (không safeStorage); smoke dùng thư mục dữ liệu riêng; script nghiệm thu in chẩn đoán khi thất bại.`,
   `Khóa riêng chỉ nằm trong file sao lưu .key do HTML tạo trên máy quản trị; không commit. Chỉ commit src/licensing/issuer-public-key.jwk do quản trị cung cấp. Kiểm thử bằng khóa thử, mở PR, không phát hành.`
  ].join('\n');
@@ -174,6 +180,7 @@ export function licensingMissionSection({repository,proposal,reference='skills/h
   `Tên hiển thị: ${proposal.displayName} | Mã app: ${proposal.appId}`,
   `Làm theo skill hak-offline-licensing (${reference}) và mẫu templates/hak-licensing/node trong HAK_AI_AGENT_CONTROL_CENTER: đọc repo để xác định hệ điều hành, ngôn ngữ, màn hình khởi động và cách đóng bộ cài; tự viết bộ tạo yêu cầu HAK4., màn nhập HAKA4. + .haksetup, bộ xác minh Ed25519 (khóa công khai chính thức từ config/licensing/HAK-PublicKey.jwk), lưu trữ bảo vệ theo OS, kiểm tra lại trước mỗi lần chạy.`,
   `Tài khoản người dùng, chọn khi cài (mẫu templates/hak-licensing/node/account-store.js và access.js): (1) "1 người sử dụng" = bấm Bỏ qua, đăng nhập không cần tài khoản/mật khẩu, có thể bật tài khoản trong Cấu hình; (2) "Sử dụng tài khoản đăng nhập" = bắt buộc tạo tài khoản + mật khẩu, hỗ trợ một hoặc nhiều tài khoản (tài khoản đầu là quản trị; chỉ quản trị thêm/xóa/đổi mật khẩu; không có vai trò khác); tắt tài khoản phải nhập đúng user/mật khẩu. Bỏ hẳn phân quyền (role/permission) và chức năng tạo tài khoản cũ${legacyAccountHints.length?': '+legacyAccountHints.join(', '):''}. Chỉ sửa mã; không phát hành, không tạo tag/release.`,
+  `Thông tin công ty: chỉ lấy từ giấy phép (payload cấu hình phẳng {TenCty, MST, DiaChi, SDT, ...}, mỗi lần đổi phải cấp lại mã và file); app không có chỗ sửa. Khi cài chọn \"Cài mới\" (thông tin công ty đúng như giấy phép; không đè dữ liệu của công ty khác) hoặc \"Cập nhật thay đổi\" (đối chiếu mã số thuế với dữ liệu trên máy). Phục hồi mật khẩu quản trị và mỗi lần mở app đều đối chiếu mã số thuế của giấy phép với dữ liệu gắn trên máy và dữ liệu của app; không khớp thì khóa app, đề nghị cấp phép lại và nêu rõ lý do (mẫu company.js, gate.js).`,
   `Phục hồi mật khẩu quản trị bằng giấy phép (nếu thiếu): làm theo templates/hak-licensing/PROMPT_PHUC_HOI_BANG_GIAY_PHEP.md và mẫu recovery.js: mã phục hồi dùng một lần trong bộ nhớ (32 byte, 10 phút), kênh recover.* ngoài API chung, chỉ khi tài khoản đăng nhập bật, nhật ký AUTH_RESET_BY_LICENSE. Rà soát: bản phát hành không chứa policy.qa.json hay lệnh --qa-*; Windows lưu bằng DPAPI trực tiếp (không safeStorage); smoke dùng thư mục dữ liệu riêng; script nghiệm thu in chẩn đoán khi thất bại.`,
   `Chạy kiểm thử từ chối (máy khác, mã app khác, yêu cầu cũ, hết hạn, sửa chữ ký/file, chạy trực tiếp khi chưa kích hoạt) bằng khóa thử. Báo cặp "${proposal.appId} → ${proposal.displayName}" để HAK thêm vào productNames của HTML quản trị.`
  ].join('\n');

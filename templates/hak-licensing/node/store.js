@@ -56,6 +56,8 @@ export function createStore({directory,product,machine,platform=process.platform
  return {
   saveLicense:v=>write(BRAND.licenseFile,v),readLicense:()=>read(BRAND.licenseFile),clearLicense:()=>remove(BRAND.licenseFile),
   saveAccount:v=>write(BRAND.accountFile,v),readAccount:()=>read(BRAND.accountFile),
+  // Company identity bound to this machine's data at install time (from the license).
+  saveCompany:v=>write(BRAND.companyFile,v),readCompany:()=>read(BRAND.companyFile),clearCompany:()=>remove(BRAND.companyFile),
   savePending:v=>write(BRAND.pendingFile,v),readPending:()=>read(BRAND.pendingFile),clearPending:()=>remove(BRAND.pendingFile)
  };
 }

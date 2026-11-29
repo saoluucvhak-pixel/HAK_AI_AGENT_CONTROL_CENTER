@@ -29,7 +29,7 @@ function setup({clock={t:Date.now()},machine=MACHINE,product=PRODUCT,mode='accou
 // activate the app normally first (valid license + account mode)
 async function ready(ctx){
  const {request}=ctx.gate.beginActivation();
- ctx.gate.complete({response:issuer.response(request),file:issuer.setup(request,{issuedAt:Math.floor(ctx.clock.t/1000)-60,expiresAt:Math.floor(ctx.clock.t/1000)+3600})});
+ ctx.gate.complete({mode:'new',response:issuer.response(request),file:issuer.setup(request,{issuedAt:Math.floor(ctx.clock.t/1000)-60,expiresAt:Math.floor(ctx.clock.t/1000)+3600})});
  await ctx.accounts.chooseAccount('admin','mat-khau-cu-1');
  return ctx;
 }

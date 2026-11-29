@@ -9,6 +9,8 @@ async function newRequest(){
  $('app-name').textContent=s.displayName;
  if(s.activated){location.reload();return;}
  $('lock-reason').textContent=s.reason?'Trạng thái: '+s.reason:'';
+ if(!s.requireCompany)$('mode-box').hidden=true;
+ if(s.boundCompany)$('company-info').textContent='Dữ liệu trên máy: '+s.boundCompany.TenCty+' (MST '+s.boundCompany.MST+').';
  await newRequest();
 })();
 $('renew').addEventListener('click',newRequest);
@@ -18,6 +20,6 @@ $('activate').addEventListener('submit',async e=>{
  const f=$('file').files[0];
  if(!f||f.size>32768){$('message').textContent='Chọn file .haksetup do HAK cấp.';return;}
  const bytes=new Uint8Array(await f.arrayBuffer());let bin='';for(const b of bytes)bin+=String.fromCharCode(b);
- try{await post('/api/license/activate',{response:$('response').value,file:btoa(bin)});location.reload();}
+ try{await post('/api/license/activate',{response:$('response').value,file:btoa(bin),mode:(document.querySelector('input[name=mode]:checked')||{}).value});location.reload();}
  catch(err){$('message').textContent=err.message;}
 });

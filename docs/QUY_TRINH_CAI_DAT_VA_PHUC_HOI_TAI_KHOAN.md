@@ -45,12 +45,33 @@ Thứ tự cố định: **giấy phép trước, tài khoản sau**.
    2. Người dùng gửi mã cho quản trị cấp phép và **giữ cửa sổ mở**.
    3. Quản trị dán mã vào HTML cấp phép, kiểm tra mã app, mã máy, hạn dùng, rồi gửi lại **cả hai**: mã phản hồi (`HAKA4.…`) và file cấp phép (`.haksetup`).
    4. App chỉ mở khóa khi cả hai đạt: đúng chữ ký, đúng yêu cầu đang chờ, đúng mã app, đúng mã máy, còn hạn, giải mã ra cấu hình `{}`.
-2. **Chọn cách dùng** (một lần khi cài; đổi được trong Cấu hình):
+2. **Chọn kiểu cài đặt** (khi app yêu cầu thông tin công ty, mặc định là có): xem mục 4A.
+3. **Chọn cách dùng** (một lần khi cài; đổi được trong Cấu hình):
    - **1 người sử dụng**: bấm **Bỏ qua**. Đăng nhập không cần tài khoản, không cần mật khẩu.
    - **Sử dụng tài khoản đăng nhập**: bắt buộc tạo tên đăng nhập và mật khẩu (tối thiểu 8 ký tự). Tài khoản đầu tiên là quản trị.
-3. App mở. Mỗi lần chạy sau đó app tự kiểm tra lại chữ ký, mã app, mã máy và hạn dùng; mọi lối mở trực tiếp đều phải qua kiểm tra này.
+4. App mở. Mỗi lần chạy sau đó app tự kiểm tra lại chữ ký, mã app, mã máy và hạn dùng; mọi lối mở trực tiếp đều phải qua kiểm tra này.
 
 Cài lại hoặc đổi máy cần yêu cầu mới và phê duyệt mới. Giấy phép hết hạn thì kích hoạt lại; việc này **không** đổi tài khoản.
+
+## 4A. Thông tin công ty: lấy từ giấy phép và đối chiếu mã số thuế
+
+**Nguyên tắc:** thông tin công ty (`TenCty`, `MST`, `DiaChi`, `SDT`, ...) chỉ lấy từ giấy phép do quản trị cấp phép (capphep) cấp, nằm trong phần cấu hình đã mã hóa của file cấp phép. App chỉ đọc, không có chỗ sửa. Mỗi lần đổi thông tin công ty phải **cấp lại mã yêu cầu mới, mã phản hồi và file**. Mã số thuế (MST) là khóa nhận diện công ty: 10 số, hoặc 10 số-3 số cho chi nhánh; bỏ khoảng trắng và dấu chấm khi so sánh.
+
+Mục đích: giấy phép của công ty A không mở được app đang giữ dữ liệu của công ty B.
+
+Khi kích hoạt, người cài **bắt buộc** chọn một trong hai:
+
+| Kiểu | Khi dùng | App làm gì |
+|---|---|---|
+| **Cài mới** | Máy mới hoặc cài lại | Thông tin công ty trong app đúng như giấy phép. Nếu máy đang có dữ liệu của công ty khác (MST khác) thì **từ chối**, nêu rõ hai MST; chọn "Cập nhật thay đổi" với giấy phép đúng công ty, hoặc xóa dữ liệu cũ rồi cài mới |
+| **Cập nhật thay đổi** | Đổi tên, địa chỉ, điện thoại... của cùng công ty, hoặc gia hạn | Đối chiếu MST của giấy phép với dữ liệu gắn trên máy và dữ liệu của app. Khớp thì thay thông tin theo giấy phép, giữ dữ liệu; không khớp thì từ chối và đề nghị cấp phép lại đúng công ty |
+
+Các điểm đối chiếu (đều nêu **lý do rõ ràng** khi không khớp):
+1. **Cài mới / cập nhật**: như bảng trên.
+2. **Phục hồi mật khẩu quản trị**: MST trong file cấp phép phải khớp dữ liệu công ty trên máy và dữ liệu của app; không khớp thì không đổi mật khẩu ("Không phục hồi được mật khẩu: ... giấy phép của ... nhưng ... là ..."). Phục hồi không đổi công ty đã gắn.
+3. **Mỗi lần mở app** (và mỗi 30 giây khi chạy): so MST của giấy phép với (a) công ty gắn trên máy lúc cài và (b) công ty trong dữ liệu của chính app (ứng dụng cung cấp hàm `dataCompany`). Không khớp, hoặc chưa gắn công ty, thì app khóa, hiện màn kích hoạt kèm lý do và đề nghị cấp phép lại.
+
+Với app chỉ cần kích hoạt (không có công ty), đặt `requireCompany:false` và giữ cấu hình `{}`.
 
 ## 5. Quy trình C: quản lý tài khoản
 
@@ -90,6 +111,11 @@ Nếu giấy phép đã hết hạn, kích hoạt lại trước (mục 4), rồ
 | File phản hồi thuộc mã yêu cầu khác | Đã tạo yêu cầu mới sau khi xin | Dùng mã và file của yêu cầu **hiện tại** |
 | Giấy phép thuộc ứng dụng hoặc thiết bị khác | Sai mã app hoặc sai máy | Tạo yêu cầu trên đúng máy, đúng app |
 | Giấy phép đã hết hạn hoặc chưa có hiệu lực | Ngoài thời hạn | Xin giấy phép mới |
+| Thông tin công ty không khớp: giấy phép của ... nhưng ... là ... | MST của giấy phép khác dữ liệu trên máy hoặc dữ liệu app | Xin giấy phép đúng công ty (yêu cầu mới); nếu thật sự đổi công ty, xóa dữ liệu cũ rồi cài mới |
+| Không thể cài mới: máy đang có dữ liệu của công ty khác | Cài mới đè lên dữ liệu công ty khác | Dùng "Cập nhật thay đổi" với giấy phép đúng công ty, hoặc xóa dữ liệu cũ |
+| Chưa gắn thông tin công ty vào ứng dụng | Máy chưa cài mới, hoặc mất dữ liệu gắn | Kích hoạt lại và chọn "Cài mới" |
+| Giấy phép không có thông tin công ty | File cấp phép không kèm công ty | Xin giấy phép có tên công ty và MST |
+| Chọn "Cài mới" hoặc "Cập nhật thay đổi" | Chưa chọn kiểu cài đặt | Chọn một kiểu |
 | Sai thứ tự các bước phục hồi | Nạp file trước khi kiểm tra mã, hoặc bắt đầu lại | Làm lại từ bước 1 |
 | Mã phục hồi đã hết hạn | Quá 10 phút hoặc đã dùng | Làm lại từ bước 1 |
 | Chọn một tài khoản quản trị | Chọn tài khoản không phải quản trị | Chọn tài khoản trong danh sách |
@@ -100,13 +126,14 @@ Nếu giấy phép đã hết hạn, kích hoạt lại trước (mục 4), rồ
 - Thành công với cấu hình `{}`; máy khác; mã app khác; yêu cầu cũ; hết hạn hoặc chưa hiệu lực; sửa chữ ký hoặc file; thiếu mã phản hồi hoặc file; chạy trực tiếp khi chưa kích hoạt; mở lại sau khởi động.
 - Hai chế độ tài khoản; sai mật khẩu; tắt tài khoản khi nhập sai; nhiều tài khoản; không xóa được quản trị cuối.
 - Phục hồi: chỉ một quản trị được đặt lại; mã dùng một lần, hết hạn 10 phút, mất hiệu lực khi bắt đầu phiên mới; giấy phép đang dùng không mất khi thất bại; nhật ký không chứa bí mật.
+- Công ty: cài mới lấy đúng thông tin giấy phép; cài mới đè công ty khác bị từ chối; cập nhật cùng MST đổi thông tin, khác MST bị từ chối; phục hồi mật khẩu với MST khác bị từ chối; mỗi lần mở app đối chiếu với dữ liệu gắn trên máy và dữ liệu app; giấy phép không có công ty bị từ chối khi `requireCompany`.
 - Mỗi từ chối phải đúng **lý do** (mã lỗi), không chỉ "bị từ chối". Dùng khóa thử cho kiểm thử tự động; bản phát hành chỉ tin khóa chính thức, không có biến môi trường hay cờ đổi khóa (mẫu chỉ nhận khóa thử qua `createLicenseGate({issuer})` trong kiểm thử).
 - Windows: lưu bằng DPAPI CurrentUser trực tiếp (không `safeStorage`); mã máy có timeout đủ dài và thử lại một lần; smoke dùng thư mục dữ liệu riêng; script nghiệm thu in chẩn đoán khi thất bại.
 
 ## 9. Bàn giao cho HAK
 
 - Cặp **mã app → tên hiển thị** cần thêm vào `productNames` của HTML quản trị (chỉ với app HAK mới).
-- Không cần đổi tải trọng `{}` và không cần sửa HTML dùng chung khi chỉ cần kích hoạt.
+- Tải trọng cấu hình là **đối tượng công ty phẳng** `{TenCty, MST, DiaChi, SDT, ...}` (đúng dạng Báo cáo ngày đang dùng). App chỉ cần kích hoạt dùng `{}` và `requireCompany:false`. App mới cần công ty thì HTML quản trị dùng chung phải cho nhập và cấp ít nhất `TenCty` và `MST`; **đây là thay đổi (nếu có) trên HTML dùng chung, HAK cập nhật**.
 - Phục hồi mật khẩu: cần xác minh người xin qua kênh khác trước khi cấp.
 - Phần xác nhận trên máy thật (Windows, HTML quản trị và khóa thật) HAK đã xác nhận đã chạy.
 

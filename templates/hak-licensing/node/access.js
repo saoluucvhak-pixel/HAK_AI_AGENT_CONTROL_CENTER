@@ -4,12 +4,13 @@ import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {LicenseError} from './protocol.js';
 import {BRAND} from './brand.js';
+import {hostOk} from './http.js';
 
 const SESSION_MS=12*3600*1000;
 const cookieAttrs='HttpOnly; SameSite=Strict; Path=/';
 const asset=name=>fileURLToPath(new URL(process.env[BRAND.envPrefix+'_WEB_DIR']?'file://'+process.env[BRAND.envPrefix+'_WEB_DIR'].replace(/\/?$/,'/')+name:'../../web/'+name,import.meta.url));
 const json=(res,status,body,headers={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8',...headers});res.end(JSON.stringify(body));};
-async function readBody(req,limit=8000){let n=0;const parts=[];for await(const p of req){n+=p.length;if(n>limit)throw new LicenseError('Dữ liệu gửi lên quá lớn.');parts.push(p);}return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}
+async function readBody(req,limit=8000){let n=0;const parts=[];for await(const p of req){n+=p.length;if(n>limit)throw new LicenseError('Dữ liệu gửi lên quá lớn.');parts.push(p);}try{return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}catch{throw new LicenseError('Dữ liệu gửi lên không hợp lệ.');}}
 
 export function createAccessControl(accounts,{enforce=true,now=()=>Date.now(),recovery=null}={}){
  const sessions=new Map();
@@ -41,6 +42,7 @@ export function createAccessControl(accounts,{enforce=true,now=()=>Date.now(),re
 // Returns true when the request was answered here (account API, choose/login page, or 423 lock).
 export async function handleAccessRoute(req,res,path,{access,origin}){
  const accounts=access.accounts;
+ if((path.startsWith('/api/account/')||((path==='/'||path==='/index.html'||path==='/account.js')&&!access.allowed(req)))&&!hostOk(req,origin)){json(res,403,{error:'Host không hợp lệ.'});return true;}
  if(path==='/api/account/status'&&req.method==='GET'){
   const me=access.current(req);
   json(res,200,{mode:accounts.mode(),signedIn:Boolean(me),user:me?.user??null,admin:me?.admin===true});return true;

@@ -17,6 +17,12 @@
       <div><button id="copy" type="button">Sao chép mã yêu cầu</button> <button id="renew" type="button">Tạo mã yêu cầu mới</button></div>
       <h2>Bước 2 · Nạp phản hồi của HAK</h2>
       <form id="activate" class="form-stack">
+        <fieldset id="mode-box">
+          <legend>Kiểu cài đặt</legend>
+          <label><input type="radio" name="mode" value="new" required> Cài mới: thông tin công ty đúng như giấy phép</label>
+          <label><input type="radio" name="mode" value="update" required> Cập nhật thay đổi: giữ dữ liệu, đối chiếu mã số thuế với dữ liệu trên máy</label>
+          <p id="company-info" role="status"></p>
+        </fieldset>
         <label>Mã phản hồi HAKA4 <textarea id="response" rows="3" required placeholder="HAKA4...."></textarea></label>
         <label>File .haksetup <input id="file" type="file" accept=".haksetup" required></label>
         <button type="submit">Kích hoạt</button>

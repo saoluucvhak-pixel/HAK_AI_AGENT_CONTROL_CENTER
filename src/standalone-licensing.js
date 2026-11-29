@@ -5,7 +5,7 @@ import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const TEMPLATE_DIR=fileURLToPath(new URL('../templates/hak-licensing/node/',import.meta.url));
-const CODE_FILES=['protocol.js','machine-identity.js','store.js','gate.js','http.js','account-store.js','access.js','recovery.js'];
+const CODE_FILES=['protocol.js','machine-identity.js','store.js','gate.js','http.js','account-store.js','access.js','recovery.js','company.js'];
 const WEB_FILES=['activate.html','activate.js','account.html','account.js'];
 const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 
@@ -21,7 +21,7 @@ export function deriveBrand({displayName,productId}){
   requestPrefix:`${V}1.`,responsePrefix:`${V}A1.`,fileFormat:`${vendor}setup-ed25519-v1`,
   setupDomain:`${vendor}-setup-v1\n`,unlockDomain:`${vendor}-unlock-v1\n`,hkdfInfo:`${vendor}-license-v1`,
   deviceDomain:`${vendor}-device-v1\n`,stateInfo:`${vendor}-local-state-v1`,vendorFolder:cap(vendor),
-  fileExt:`.${vendor}setup`,keyExt:`.${vendor}key`,licenseFile:`license.${vendor}lic`,accountFile:`account.${vendor}account`,pendingFile:`pending.${vendor}req`,
+  fileExt:`.${vendor}setup`,keyExt:`.${vendor}key`,licenseFile:`license.${vendor}lic`,accountFile:`account.${vendor}account`,companyFile:`company.${vendor}company`,pendingFile:`pending.${vendor}req`,
   envPrefix:`${V}_LICENSE`,cookie:`${vendor}_session`};
 }
 
@@ -47,6 +47,7 @@ export const BRAND=Object.freeze({
  fileExt:${j(b.fileExt)},
  licenseFile:${j(b.licenseFile)},
  accountFile:${j(b.accountFile)},
+ companyFile:${j(b.companyFile)},
  pendingFile:${j(b.pendingFile)},
  envPrefix:${j(b.envPrefix)},
  cookie:${j(b.cookie)},
@@ -89,7 +90,12 @@ function issuerHtml(b){
 <section><h2>2. Cấp phép cho một máy</h2>
  <label>Mã yêu cầu từ ứng dụng (${b.requestPrefix}…) <textarea id="req" rows="4"></textarea></label>
  <label>Hạn dùng đến hết ngày <input id="exp" type="date"></label>
- <label>Cấu hình kèm theo (JSON, để {} nếu chỉ cần kích hoạt) <textarea id="cfg" rows="2">{}</textarea></label>
+ <p>Thông tin công ty (nguồn duy nhất của ứng dụng; mỗi lần đổi phải cấp lại mã và file):</p>
+ <label>Tên công ty <input id="coName" maxlength="200"></label>
+ <label>Mã số thuế (10 số, hoặc 10 số-3 số) <input id="coMst" maxlength="20"></label>
+ <label>Địa chỉ <input id="coAddr" maxlength="300"></label>
+ <label>Điện thoại <input id="coPhone" maxlength="30"></label>
+ <label>Trường bổ sung (JSON chuỗi, tùy chọn) <textarea id="cfg" rows="2">{}</textarea></label>
  <button id="issue" type="button">Tạo mã và file</button>
  <label>Mã phản hồi (${b.responsePrefix}…) <textarea id="resp" rows="3" readonly></textarea></label>
  <label>Nội dung file ${b.fileExt} <textarea id="setupText" rows="3" readonly></textarea></label>
@@ -127,7 +133,13 @@ $('issue').onclick=async()=>{try{$('msg').textContent='';if(!signKey)throw new E
  const wire=$('req').value.replace(/\\s+/g,'');const r=readRequest(wire);
  const issuedAt=Math.floor(Date.now()/1000),expiresAt=Math.floor(Date.parse($('exp').value+'T23:59:59')/1000);
  if(!Number.isFinite(expiresAt)||expiresAt<=issuedAt)throw new Error('Chọn hạn dùng ở tương lai.');
- const config=JSON.parse($('cfg').value||'{}');if(!config||typeof config!=='object'||Array.isArray(config))throw new Error('Cấu hình phải là đối tượng JSON.');
+ const extra=JSON.parse($('cfg').value||'{}');if(!extra||typeof extra!=='object'||Array.isArray(extra))throw new Error('Trường bổ sung phải là đối tượng JSON.');
+ const name=$('coName').value.trim(),mst=$('coMst').value.replace(/[\\s.]/g,'');
+ if(!name)throw new Error('Nhập tên công ty.');
+ if(!/^\\d{10}(-\\d{3})?$/.test(mst))throw new Error('Mã số thuế không hợp lệ (10 số, hoặc 10 số-3 số).');
+ const config={...extra,TenCty:name,MST:mst};
+ if($('coAddr').value.trim())config.DiaChi=$('coAddr').value.trim();
+ if($('coPhone').value.trim())config.SDT=$('coPhone').value.trim();
  const eph=await crypto.subtle.generateKey('X25519',true,['deriveBits']);
  const peer=await crypto.subtle.importKey('raw',unb64(r.key,32),'X25519',false,[]);
  const shared=new Uint8Array(await crypto.subtle.deriveBits({name:'X25519',public:peer},eph.privateKey,256));
@@ -161,6 +173,7 @@ Giấy phép riêng của ứng dụng này, độc lập với mọi nhà phát
 2. Tải khóa công khai và lưu thành \`src/licensing/issuer-public-key.jwk\` (commit file này). Khi chưa có file, ứng dụng từ chối kích hoạt.
 3. Người dùng mở ứng dụng, sao chép mã yêu cầu \`${b.requestPrefix}…\` và gửi cho quản trị. Quản trị dán mã, chọn hạn dùng, bấm **Tạo mã và file**, gửi lại mã \`${b.responsePrefix}…\` và file \`${b.fileExt}\`.
 4. Ứng dụng yêu cầu cả hai, xác minh chữ ký Ed25519, mã app, mã máy và hạn dùng trước mỗi lần chạy.
+   Thông tin công ty (tên, mã số thuế, địa chỉ, điện thoại) nhập trong HTML cấp phép và chỉ nằm trong giấy phép; đổi thông tin thì cấp lại mã và file. Khi cài chọn **Cài mới** hoặc **Cập nhật thay đổi**; cập nhật, phục hồi mật khẩu và mỗi lần mở app đều đối chiếu mã số thuế với dữ liệu trên máy và dữ liệu của app, không khớp thì khóa và nêu lý do.
 5. Lựa chọn tài khoản khi cài: **1 người sử dụng** (Bỏ qua) hoặc **sử dụng tài khoản đăng nhập**; xem \`src/licensing/account-store.js\`.
 `;
  for(const [path,text] of Object.entries(files)){
