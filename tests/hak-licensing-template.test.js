@@ -11,7 +11,9 @@ import {createLicenseGate,HAK_ISSUER_X,HAK_ISSUER_SHA256} from '../templates/hak
 import {createStore} from '../templates/hak-licensing/node/store.js';
 import {createLicenseGuard,handleLicenseRoute} from '../templates/hak-licensing/node/http.js';
 import {fingerprintFrom,normalize} from '../templates/hak-licensing/node/machine-identity.js';
-import {decode,newSession,readRequest} from '../templates/hak-licensing/node/protocol.js';
+import {decode,encode,newSession,readRequest} from '../templates/hak-licensing/node/protocol.js';
+// Always changes the value (flips one bit in the first byte); replacing trailing chars can be a no-op.
+const flip=text=>{const b=decode(text);b[0]^=1;return encode(b);};
 
 const PRODUCT='com.hakgroup.test-app';
 const MACHINE=fingerprintFrom('MACHINE-GUID-1','SERIAL-1');
@@ -71,11 +73,11 @@ test('rejects: other machine, other app, stale request, expired, future, tampere
  assert.throws(()=>g4.complete({response:issuer.response(r5),file:issuer.setup(r5,{issuedAt:now+500,expiresAt:now+900})}),/hết hạn|chưa có hiệu lực/);
  // tampered response signature / file body / signature
  const g6=gate().gate,r6=g6.beginActivation().request;
- const bad=issuer.response(r6).slice(0,-2)+'AA';
+ const resp=issuer.response(r6),bad='HAKA4.'+flip(resp.slice(6));
  assert.throws(()=>g6.complete({response:bad,file:issuer.setup(r6)}),/chữ ký/);
  const env=JSON.parse(issuer.setup(r6));env.body=env.body.slice(0,-3)+(env.body.endsWith('AAA')?'BBB':'AAA');
  assert.throws(()=>g6.complete({response:issuer.response(r6),file:Buffer.from(JSON.stringify(env))}),/chữ ký|không hợp lệ/);
- const env2=JSON.parse(issuer.setup(r6));env2.signature=env2.signature.slice(0,-2)+'AA';
+ const env2=JSON.parse(issuer.setup(r6));env2.signature=flip(env2.signature);
  assert.throws(()=>g6.complete({response:issuer.response(r6),file:Buffer.from(JSON.stringify(env2))}),/chữ ký/);
  // response (HAKA4) alone or file alone is not enough
  assert.throws(()=>g6.complete({response:'',file:issuer.setup(r6)}),/HAKA4/);
