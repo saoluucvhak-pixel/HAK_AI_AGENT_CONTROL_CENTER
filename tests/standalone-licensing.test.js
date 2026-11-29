@@ -112,12 +112,12 @@ test('standalone: password recovery works end to end with the repo\'s own brand 
  const r=await issue(request);assert.match(r.response,/^ACMEA1\./);
  flow.verifyResponse(r.response);
  const {token}=flow.importFile(r.file);
- await flow.reset({token,newPassword:'mat-khau-moi-2',confirm:'mat-khau-moi-2'});
+ await flow.reset({user:'quanly',token,newPassword:'mat-khau-moi-2',confirm:'mat-khau-moi-2'});
  await accounts.verify('quanly','mat-khau-moi-2');
  assert.equal(gate.check().ok,true);
  assert.equal(events[0].event,'AUTH_RESET_BY_LICENSE');
  // the token is single use
- await assert.rejects(flow.reset({token,newPassword:'mat-khau-moi-3',confirm:'mat-khau-moi-3'}));
+ await assert.rejects(flow.reset({user:'quanly',token,newPassword:'mat-khau-moi-3',confirm:'mat-khau-moi-3'}));
  // recovery is refused when accounts are off
  const direct=createAccountStore(createStore({directory:mkdtempSync(join(tmpdir(),'standalone-rec-d-')),product,machine}));direct.chooseDirect();
  assert.throws(()=>createRecoveryFlow({issuer:{x:ISSUER_X},machine,product,store,accounts:direct}).start(),/tài khoản đăng nhập đang bật/);

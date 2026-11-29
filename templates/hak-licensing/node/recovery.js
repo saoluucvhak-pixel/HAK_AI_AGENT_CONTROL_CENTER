@@ -40,20 +40,27 @@ export function createRecoveryFlow({issuer,machine,product,store,accounts,audit=
    st.info=info;st.blob=Buffer.from(bytes);st.token=randomBytes(32);st.expires=now()+TOKEN_MS;st.state='verified';
    return {token:encode(st.token),expiresInMs:TOKEN_MS};
   },
-  // 4) One use: set the new admin password, replace the license, drop sessions, write the audit event.
-  async reset({token,newPassword,confirm}){
+  // Administrator account names the user may choose from (only after the license file verified).
+  admins(token){
+   need('verified');
+   const given=Buffer.from(String(token||''),'base64url');
+   if(given.length!==32||!timingSafeEqual(given,st.token))fail('Mã phục hồi không đúng.');
+   return {admins:accounts.adminNames()};
+  },
+  // 4) One use: set the new password of ONE chosen admin account, replace the license, drop sessions, audit.
+  async reset({token,user,newPassword,confirm}){
    need('verified');
    const given=Buffer.from(String(token||''),'base64url');
    if(given.length!==32||!timingSafeEqual(given,st.token))fail('Mã phục hồi không đúng.');
    if(typeof newPassword!=='string'||newPassword.length<8)fail('Mật khẩu mới cần tối thiểu 8 ký tự.','password');
    if(newPassword!==confirm)fail('Hai lần nhập mật khẩu không giống nhau.','password');
-   const {user}=await accounts.resetByRecovery(newPassword,RECOVERY_PROOF);
+   const {user:who}=await accounts.resetByRecovery(user,newPassword,RECOVERY_PROOF);
    store.saveLicense({session:{wire:st.session.wire,secret:st.session.secret},authorization:st.blob.toString('base64')});
-   audit({event:'AUTH_RESET_BY_LICENSE',user,issuedAt:st.info.issuedAt,expiresAt:st.info.expiresAt,
+   audit({event:'AUTH_RESET_BY_LICENSE',user:who,issuedAt:st.info.issuedAt,expiresAt:st.info.expiresAt,
     request:createHash('sha256').update(st.session.wire).digest('hex').slice(0,8)});
    onReset();
    st={state:'done'};
-   return {done:true,user};
+   return {done:true,user:who};
   },
   cancel(){st={state:'idle'};}
  };

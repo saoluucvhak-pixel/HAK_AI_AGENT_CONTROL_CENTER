@@ -29,8 +29,10 @@ $('rc-file').addEventListener('change',()=>rcStep(async()=>{
  const f=$('rc-file').files[0];if(!f||f.size>32768)throw new Error('File phải không quá 32 KB.');
  const bytes=new Uint8Array(await f.arrayBuffer());let bin='';for(const b of bytes)bin+=String.fromCharCode(b);
  rcToken=(await post('/api/account/recover/file',{file:btoa(bin)})).token;
- for(const id of ['rc-pass','rc-pass2','rc-reset'])$(id).disabled=false;
+ const list=await post('/api/account/recover/admins',{token:rcToken});
+ $('rc-user').replaceChildren(...list.admins.map(n=>Object.assign(document.createElement('option'),{value:n,textContent:n})));
+ for(const id of ['rc-user','rc-pass','rc-pass2','rc-reset'])$(id).disabled=false;
  rcMsg('File hợp lệ. Đặt mật khẩu mới trong 10 phút.');}));
 $('rc-form').addEventListener('submit',e=>{e.preventDefault();rcStep(async()=>{
- await post('/api/account/recover/reset',{token:rcToken,newPassword:$('rc-pass').value,confirm:$('rc-pass2').value});
+ await post('/api/account/recover/reset',{token:rcToken,user:$('rc-user').value,newPassword:$('rc-pass').value,confirm:$('rc-pass2').value});
  rcMsg('Đã đặt mật khẩu mới. Đăng nhập lại.');setTimeout(()=>location.reload(),800);});});
