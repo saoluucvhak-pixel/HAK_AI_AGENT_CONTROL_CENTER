@@ -10,7 +10,7 @@ Khóa là Ed25519 public JWK. SHA-256 của 32 byte thu được khi giải mã 
 
 ## Kiểm tra và tạo cấp phép cho repo HAK khác
 
-Control Center và HAK_AI_SKILLS không bị khóa. Khi giao việc cho repo đích mà operator xác nhận là ứng dụng của HAK, Control Center kiểm tra cấp phép offline HAK v4 và hỏi tạo nếu thiếu; repo ngoài HAK không bị hỏi. Với repo ngoài HAK, nếu operator đồng ý thì tạo giấy phép riêng và file HTML cấp phép riêng (không dùng khóa HAK). Xem [docs/HAK_LICENSING.md](docs/HAK_LICENSING.md).
+Control Center và HAK_AI_SKILLS không bị khóa. Khi giao việc cho repo đích mà operator xác nhận là ứng dụng của HAK, Control Center kiểm tra cấp phép offline HAK v4 và hỏi tạo nếu thiếu; repo ngoài HAK không bị hỏi. Với repo ngoài HAK, nếu operator đồng ý thì tạo giấy phép riêng và file HTML cấp phép riêng (không dùng khóa HAK). Xem [docs/HAK_LICENSING.md](docs/HAK_LICENSING.md) và quy trình cài đặt, phục hồi tài khoản tại [docs/QUY_TRINH_CAI_DAT_VA_PHUC_HOI_TAI_KHOAN.md](docs/QUY_TRINH_CAI_DAT_VA_PHUC_HOI_TAI_KHOAN.md).
 
 ## Windows quick start
 

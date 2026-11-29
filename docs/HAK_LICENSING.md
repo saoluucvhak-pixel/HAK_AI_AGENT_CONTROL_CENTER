@@ -1,3 +1,5 @@
+> Quy trình đầy đủ từ kiểm tra, cài đặt, quản lý tài khoản đến phục hồi mật khẩu: [QUY_TRINH_CAI_DAT_VA_PHUC_HOI_TAI_KHOAN.md](QUY_TRINH_CAI_DAT_VA_PHUC_HOI_TAI_KHOAN.md).
+
 # Cấp phép offline HAK v4 trong Control Center
 
 ## Phạm vi
