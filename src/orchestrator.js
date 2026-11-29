@@ -1,3 +1,4 @@
+import {auditRepoLicensing,licensingMissionSection,standaloneMissionSection,renderRecoveryPrompt} from './licensing-audit.js';
 import {parseTargetRepo} from './github.js';
 import {githubSourceInspection} from './github-source-inspection.js';
 import {githubFailedJobTriage} from './github-ci-triage.js';
@@ -36,7 +37,12 @@ export async function prepareRepoWorkflow({
  fetchImpl=fetch,
  token=process.env.GITHUB_TOKEN,
  env=process.env,
- extraRepos=[]
+ extraRepos=[],
+ hakProject=false,
+ standaloneLicensing=false,
+ licensingOverrides={},
+ licensingConfirmed=false,
+ licensingAudit=auditRepoLicensing
 }={}){
  const ref=parseTargetRepo(targetRepo);
  let ciTriage=null;
@@ -114,8 +120,14 @@ export async function prepareRepoWorkflow({
   :workflowMode==='accounting-audit'?['data','testing','quality']
   :workflowMode==='excel-import'?['data','ui','testing','quality']
   :workflowMode==='ui-unslop'?['ui','testing','quality']
+  :workflowMode==='licensing-setup'?['backend','security','testing','quality']
   :[role];
- const missionPrompt=buildSessionMissionPrompt({targetRepo:ref.fullName,goal:effectiveQuery,workflowMode,skills:resolvedSkills,recommendedRoles});
+ // Only on explicit operator choice: hakProject (HAK licensing) or standaloneLicensing (own licensing for a non-HAK repo).
+ const licensingMode=hakProject===true?'hak':standaloneLicensing===true?'standalone':null;
+ const licensing=licensingMode&&includeRemoteSkills?await licensingAudit(ref.fullName,{fetchImpl,token,mode:licensingMode,overrides:licensingOverrides}):{repository:ref.fullName,status:licensingMode?'unknown':'not-applicable',needsDecision:false,question:null};
+ const licensingApproved=licensing.needsDecision&&(licensingConfirmed===true||workflowMode==='licensing-setup');
+ let missionPrompt=buildSessionMissionPrompt({targetRepo:ref.fullName,goal:effectiveQuery,workflowMode,skills:resolvedSkills,recommendedRoles});
+ if(licensingApproved)missionPrompt+='\n\n'+(licensingMode==='standalone'?standaloneMissionSection:licensingMissionSection)({repository:ref.fullName,proposal:licensing.proposal,legacyAccountHints:licensing.legacyAccountHints||[]});
 
  return {
   schemaVersion:1,
@@ -130,7 +142,8 @@ export async function prepareRepoWorkflow({
   ciTriage,
   inspection,
   missionPrompt,
-  readyForExecution:true,
+  licensing:{...licensing,confirmed:licensingApproved,recoveryPrompt:licensingApproved&&licensing.recovery==='missing'&&licensing.proposal?renderRecoveryPrompt({repository:ref.fullName,displayName:licensing.proposal.displayName,appId:licensing.proposal.appId,standalone:licensingMode==='standalone'}):null},
+  readyForExecution:!(licensing.needsDecision&&!licensingApproved),
   requiresHumanApproval:true
  };
 }

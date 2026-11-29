@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Đăng nhập</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div><h1>Thiết lập sử dụng</h1></div></header>
+  <main>
+    <section id="choose" class="panel-card" hidden>
+      <h2>Cách sử dụng</h2>
+      <p>Chọn một lần khi cài. Có thể đổi trong Cấu hình.</p>
+      <button id="skip" type="button">1 người sử dụng · Bỏ qua (không cần tài khoản, không cần mật khẩu)</button>
+      <h3>Sử dụng tài khoản đăng nhập</h3>
+      <form id="create" class="form-stack">
+        <label>Tên đăng nhập <input id="new-user" autocomplete="username" required minlength="3" maxlength="64"></label>
+        <label>Mật khẩu <input id="new-pass" type="password" autocomplete="new-password" required minlength="8"></label>
+        <label>Nhập lại mật khẩu <input id="new-pass2" type="password" autocomplete="new-password" required minlength="8"></label>
+        <button type="submit">Tạo tài khoản và tiếp tục</button>
+      </form>
+    </section>
+    <section id="login" class="panel-card" hidden>
+      <h2>Đăng nhập</h2>
+      <form id="signin" class="form-stack">
+        <label>Tên đăng nhập <input id="user" autocomplete="username" required></label>
+        <label>Mật khẩu <input id="pass" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Đăng nhập</button>
+      </form>
+    </section>
+    <section id="recover" class="panel-card" hidden>
+      <h2>Quên mật khẩu quản trị</h2>
+      <p>Xin nhà phát hành một phản hồi cấp phép mới rồi đặt mật khẩu mới. Người xin cần được xác minh qua kênh khác.</p>
+      <ol>
+        <li><button id="rc-start" type="button">Tạo mã yêu cầu</button>
+          <textarea id="rc-request" readonly rows="3" aria-label="Mã yêu cầu"></textarea>
+          <button id="rc-copy" type="button" disabled>Sao chép mã</button>
+          <p>Giữ cửa sổ này mở trong lúc chờ phản hồi.</p></li>
+        <li><label>Mã phản hồi <textarea id="rc-response" rows="2" disabled></textarea></label>
+          <button id="rc-check" type="button" disabled>Kiểm tra mã</button></li>
+        <li><label>File cấp phép <input id="rc-file" type="file" disabled></label></li>
+        <li><form id="rc-form" class="form-stack">
+          <label>Tài khoản quản trị cần đặt lại <select id="rc-user" disabled></select></label>
+          <label>Mật khẩu mới <input id="rc-pass" type="password" autocomplete="new-password" minlength="8" required disabled></label>
+          <label>Nhập lại mật khẩu mới <input id="rc-pass2" type="password" autocomplete="new-password" minlength="8" required disabled></label>
+          <button id="rc-reset" type="submit" disabled>Đặt mật khẩu mới</button></form></li>
+      </ol>
+      <p id="rc-message" role="status"></p>
+    </section>
+    <p id="message" role="alert"></p>
+  </main>
+  <script src="/account.js"></script>
+</body>
+</html>
