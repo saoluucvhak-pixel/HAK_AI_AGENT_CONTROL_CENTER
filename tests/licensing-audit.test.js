@@ -25,7 +25,7 @@ test('repo without licensing: asks and proposes app id/name',async()=>{
  assert.match(r.question,/Kho HAK.*com\.hakgroup\.kho-offline/);
 });
 test('repo with full v4 licensing: no question',async()=>{
- const src='const a="HAK4.";const b="hak-unlock-v4",c="hak-setup-v4",d="haksetup-ed25519-v4",x="aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E"';
+ const src='const AccountStore=1;const a="HAK4.";const b="hak-unlock-v4",c="hak-setup-v4",d="haksetup-ed25519-v4",x="aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E"';
  const r=await auditRepoLicensing('saoluucvhak-pixel/HAK_X',{fetchImpl:fakeGithub({'src/license.js':src})});
  assert.equal(r.status,'present');assert.equal(r.needsDecision,false);
  assert.equal(evaluateLicensing({files:[],sources:[{content:'hak-unlock-v4'}],repo:'x'}).status,'partial');
@@ -51,4 +51,18 @@ test('without HAK confirmation the audit never runs and nothing is asked',async(
  assert.equal(called,false);
  assert.equal(wf.licensing.status,'not-applicable');assert.equal(wf.readyForExecution,true);
  assert.doesNotMatch(wf.missionPrompt,/HAK_LICENSING_SETUP/);
+});
+
+test('licensed repo without account mode is proposed; legacy roles are reported for removal',async()=>{
+ const lic='const a="HAK4.",b="hak-unlock-v4",c="hak-setup-v4",d="haksetup-ed25519-v4",x="aS9Vy_CfraLPjzI_TEcJWjDoccAnhxdN_E54iPQOE_E"';
+ const r=await auditRepoLicensing('saoluucvhak-pixel/HAK_X',{fetchImpl:fakeGithub({'src/license.js':lic,'src/roles.js':'if(hasPermission(u))1','src/app.js':'x'})});
+ assert.equal(r.license,'present');assert.equal(r.accounts,'missing');assert.equal(r.needsDecision,true);
+ assert.match(r.question,/1 người sử dụng.*tài khoản đăng nhập/);
+ assert.ok(r.legacyAccountHints.includes('src/roles.js'));
+ assert.match(r.question,/bỏ phân quyền/);
+});
+test('mission asks for 2 account modes, drops old roles, and forbids releasing',async()=>{
+ const audit=async()=>({repository:'saoluucvhak-pixel/HAK_X',status:'missing',needsDecision:true,question:'?',legacyAccountHints:['src/roles.js'],proposal:{displayName:'HAK X',appId:'com.hakgroup.x'}});
+ const wf=await prepareRepoWorkflow({targetRepo:'saoluucvhak-pixel/HAK_X',hakProject:true,licensingConfirmed:true,includeRemoteSkills:true,localSkillsDir:'./no-such-dir',fetchImpl:async()=>({ok:false,status:404,json:async()=>({})}),licensingAudit:audit});
+ assert.match(wf.missionPrompt,/1 người sử dụng[\s\S]*Bỏ qua[\s\S]*tài khoản \+ mật khẩu[\s\S]*src\/roles\.js[\s\S]*không phát hành/);
 });

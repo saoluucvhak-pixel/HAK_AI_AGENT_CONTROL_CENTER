@@ -124,7 +124,7 @@ export async function prepareRepoWorkflow({
  const licensing=hakProject===true&&includeRemoteSkills?await licensingAudit(ref.fullName,{fetchImpl,token}):{repository:ref.fullName,status:hakProject===true?'unknown':'not-applicable',needsDecision:false,question:null};
  const licensingApproved=licensing.needsDecision&&(licensingConfirmed===true||workflowMode==='licensing-setup');
  let missionPrompt=buildSessionMissionPrompt({targetRepo:ref.fullName,goal:effectiveQuery,workflowMode,skills:resolvedSkills,recommendedRoles});
- if(licensingApproved)missionPrompt+='\n\n'+licensingMissionSection({repository:ref.fullName,proposal:licensing.proposal});
+ if(licensingApproved)missionPrompt+='\n\n'+licensingMissionSection({repository:ref.fullName,proposal:licensing.proposal,legacyAccountHints:licensing.legacyAccountHints||[]});
 
  return {
   schemaVersion:1,

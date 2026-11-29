@@ -1,0 +1,64 @@
+// HTTP layer for the account mode. Use AFTER the license gate: license first, then account choice/login.
+import {randomBytes} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+import {LicenseError} from './protocol.js';
+
+const SESSION_MS=12*3600*1000;
+const asset=name=>fileURLToPath(new URL(process.env.HAK_LICENSE_WEB_DIR?'file://'+process.env.HAK_LICENSE_WEB_DIR.replace(/\/?$/,'/')+name:'../../web/'+name,import.meta.url));
+const json=(res,status,body,headers={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8',...headers});res.end(JSON.stringify(body));};
+async function readBody(req){let n=0;const parts=[];for await(const p of req){n+=p.length;if(n>8000)throw new LicenseError('Dữ liệu gửi lên quá lớn.');parts.push(p);}return JSON.parse(Buffer.concat(parts).toString('utf8')||'{}');}
+
+export function createAccessControl(accounts,{enforce=true,now=()=>Date.now()}={}){
+ const sessions=new Map();
+ const cookieOf=req=>(String(req.headers.cookie||'').match(/(?:^|;\s*)hak_session=([A-Za-z0-9_-]{43})/)||[])[1];
+ function open(){const id=randomBytes(32).toString('base64url');sessions.set(id,now()+SESSION_MS);return id;}
+ function allowed(req){
+  if(!enforce)return true;
+  const mode=accounts.mode();
+  if(mode==='direct')return true;
+  if(mode!=='account')return false;
+  const id=cookieOf(req),exp=id&&sessions.get(id);
+  if(exp&&exp>now())return true;
+  if(id)sessions.delete(id);
+  return false;
+ }
+ return {allowed,open,close:req=>sessions.delete(cookieOf(req)),clear:()=>sessions.clear(),accounts};
+}
+
+// Returns true when the request was answered here (account API, choose/login page, or 423 lock).
+export async function handleAccessRoute(req,res,path,{access,origin}){
+ const accounts=access.accounts;
+ if(path==='/api/account/status'&&req.method==='GET'){
+  json(res,200,{mode:accounts.mode(),signedIn:access.allowed(req)});return true;
+ }
+ if(path.startsWith('/api/account/')){
+  if(req.method!=='POST'){res.writeHead(405);res.end('Method Not Allowed');return true;}
+  if(req.headers.origin!==origin){json(res,403,{error:'Chỉ nhận yêu cầu từ giao diện cục bộ.'});return true;}
+  try{
+   const b=await readBody(req);
+   if(path==='/api/account/choose'){ // install / first-run step
+    if(b.mode==='direct'){accounts.chooseDirect();json(res,200,{mode:'direct'});return true;}
+    if(b.mode==='account'){await accounts.chooseAccount(b.username,b.password);const id=access.open();
+     json(res,200,{mode:'account'},{'Set-Cookie':`hak_session=${id}; HttpOnly; SameSite=Strict; Path=/`});return true;}
+    throw new LicenseError('Chọn "1 người sử dụng" hoặc "Sử dụng tài khoản đăng nhập".');
+   }
+   if(path==='/api/account/login'){await accounts.verify(b.username,b.password);const id=access.open();
+    json(res,200,{signedIn:true},{'Set-Cookie':`hak_session=${id}; HttpOnly; SameSite=Strict; Path=/`});return true;}
+   if(path==='/api/account/logout'){access.close(req);json(res,200,{signedIn:false},{'Set-Cookie':'hak_session=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/'});return true;}
+   if(path==='/api/account/enable'){ // Settings: one user -> accounts
+    if(!access.allowed(req))throw new LicenseError('Cần đăng nhập.');
+    await accounts.enable(b.username,b.password);const id=access.open();
+    json(res,200,{mode:'account'},{'Set-Cookie':`hak_session=${id}; HttpOnly; SameSite=Strict; Path=/`});return true;}
+   if(path==='/api/account/disable'){ // Settings: accounts -> one user, requires user/password
+    if(!access.allowed(req))throw new LicenseError('Cần đăng nhập.');
+    await accounts.disable(b.username,b.password);access.clear();json(res,200,{mode:'direct'});return true;}
+   res.writeHead(404);res.end('Not Found');return true;
+  }catch(error){json(res,error instanceof LicenseError?422:500,{error:error instanceof LicenseError?error.message:'Không xử lý được tài khoản trên máy này.'});return true;}
+ }
+ if(access.allowed(req))return false;
+ if(req.method==='GET'&&(path==='/'||path==='/index.html')){res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(await readFile(asset('account.html')));return true;}
+ if(req.method==='GET'&&['/account.js','/style.css'].includes(path)){
+  res.writeHead(200,{'Content-Type':path.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8'});res.end(await readFile(asset(path.slice(1))));return true;}
+ json(res,423,{error:'Cần chọn chế độ hoặc đăng nhập trước khi dùng chức năng làm việc.',login:'/'});return true;
+}

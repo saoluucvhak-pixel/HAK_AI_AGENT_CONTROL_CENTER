@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Đăng nhập</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><div><h1>Thiết lập sử dụng</h1></div></header>
+  <main>
+    <section id="choose" class="panel-card" hidden>
+      <h2>Cách sử dụng</h2>
+      <p>Chọn một lần khi cài. Có thể đổi trong Cấu hình.</p>
+      <button id="skip" type="button">1 người sử dụng · Bỏ qua (không cần tài khoản, không cần mật khẩu)</button>
+      <h3>Sử dụng tài khoản đăng nhập</h3>
+      <form id="create" class="form-stack">
+        <label>Tên đăng nhập <input id="new-user" autocomplete="username" required minlength="3" maxlength="64"></label>
+        <label>Mật khẩu <input id="new-pass" type="password" autocomplete="new-password" required minlength="8"></label>
+        <label>Nhập lại mật khẩu <input id="new-pass2" type="password" autocomplete="new-password" required minlength="8"></label>
+        <button type="submit">Tạo tài khoản và tiếp tục</button>
+      </form>
+    </section>
+    <section id="login" class="panel-card" hidden>
+      <h2>Đăng nhập</h2>
+      <form id="signin" class="form-stack">
+        <label>Tên đăng nhập <input id="user" autocomplete="username" required></label>
+        <label>Mật khẩu <input id="pass" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Đăng nhập</button>
+      </form>
+    </section>
+    <p id="message" role="alert"></p>
+  </main>
+  <script src="/account.js"></script>
+</body>
+</html>

@@ -54,6 +54,7 @@ export function createStore({directory,product,machine,platform=process.platform
  const remove=name=>rmSync(file(name),{force:true});
  return {
   saveLicense:v=>write('license.haklic',v),readLicense:()=>read('license.haklic'),clearLicense:()=>remove('license.haklic'),
+  saveAccount:v=>write('account.hakaccount',v),readAccount:()=>read('account.hakaccount'),
   savePending:v=>write('pending.hakreq',v),readPending:()=>read('pending.hakreq'),clearPending:()=>remove('pending.hakreq')
  };
 }

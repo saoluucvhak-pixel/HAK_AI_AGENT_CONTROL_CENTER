@@ -133,3 +133,74 @@ test('machine identity normalisation ignores OEM placeholders',()=>{
  for(const v of ['','0000','FFFF','To Be Filled By O.E.M.','Default string','None'])assert.equal(normalize(v),null);
  assert.equal(normalize(' abc-1 '),'ABC-1');
 });
+
+// ---- Account mode (1 user vs account login) ----
+import {createAccountStore} from '../templates/hak-licensing/node/account-store.js';
+import {createAccessControl,handleAccessRoute} from '../templates/hak-licensing/node/access.js';
+const freshAccounts=()=>{const dir=mkdtempSync(join(tmpdir(),'hak-acc-'));return createAccountStore(createStore({directory:dir,product:PRODUCT,machine:MACHINE}));};
+
+test('one-user mode: skip needs no username or password and can enable accounts later',async()=>{
+ const a=freshAccounts();
+ assert.equal(a.mode(),null);
+ a.chooseDirect();assert.equal(a.mode(),'direct');
+ await assert.rejects(a.enable('ab','short'),/Tên đăng nhập|Mật khẩu/);
+ await a.enable('admin','matkhau-123');assert.equal(a.mode(),'account');
+});
+test('account mode: user/password required, wrong credentials refused, disabling needs credentials',async()=>{
+ const a=freshAccounts();
+ await assert.rejects(a.chooseAccount('admin','short'),/Mật khẩu/);
+ await a.chooseAccount('admin','matkhau-123');
+ await assert.rejects(a.verify('admin','sai-mat-khau'),/Sai tên đăng nhập/);
+ await assert.rejects(a.verify('khac','matkhau-123'),/Sai tên đăng nhập/);
+ await a.verify('Admin','matkhau-123');
+ await assert.rejects(a.disable('admin','sai-mat-khau'),/Sai/);
+ assert.equal(a.mode(),'account');
+ await a.disable('admin','matkhau-123');assert.equal(a.mode(),'direct');
+});
+test('account login locks after repeated failures',async()=>{
+ let t=1000;const dir=mkdtempSync(join(tmpdir(),'hak-acc-'));
+ const a=createAccountStore(createStore({directory:dir,product:PRODUCT,machine:MACHINE}),{now:()=>t});
+ await a.chooseAccount('admin','matkhau-123');
+ for(let i=0;i<5;i++)await assert.rejects(a.verify('admin','x'+i),/Sai/);
+ await assert.rejects(a.verify('admin','matkhau-123'),/nhiều lần/);
+ t+=61000;await a.verify('admin','matkhau-123');
+});
+test('real HTTP: choose screen, direct skip opens app; account mode requires login session',async()=>{
+ process.env.HAK_LICENSE_WEB_DIR=new URL('../templates/hak-licensing/node/web',import.meta.url).pathname;
+ for(const scenario of ['direct','account']){
+  const accounts=freshAccounts(),access=createAccessControl(accounts);
+  const server=createServer(async(req,res)=>{
+   const path=new URL(req.url,'http://x').pathname;
+   if(await handleAccessRoute(req,res,path,{access,origin:'http://127.0.0.1:'+server.address().port}))return;
+   res.writeHead(200);res.end('WORK');
+  });
+  server.listen(0,'127.0.0.1');await once(server,'listening');
+  const base='http://127.0.0.1:'+server.address().port,H={origin:base,'content-type':'application/json'};
+  try{
+   assert.equal((await fetch(base+'/api/work')).status,423);
+   assert.match(await (await fetch(base+'/')).text(),/Bỏ qua/);
+   if(scenario==='direct'){
+    assert.equal((await fetch(base+'/api/account/choose',{method:'POST',headers:H,body:'{"mode":"direct"}'})).status,200);
+    assert.equal(await (await fetch(base+'/api/work')).text(),'WORK');
+   }else{
+    assert.equal((await fetch(base+'/api/account/choose',{method:'POST',body:'{}'})).status,403);
+    const weak=await fetch(base+'/api/account/choose',{method:'POST',headers:H,body:JSON.stringify({mode:'account',username:'admin',password:'1'})});
+    assert.equal(weak.status,422);
+    const made=await fetch(base+'/api/account/choose',{method:'POST',headers:H,body:JSON.stringify({mode:'account',username:'admin',password:'matkhau-123'})});
+    assert.equal(made.status,200);
+    const cookie=made.headers.get('set-cookie').split(';')[0];
+    assert.match(made.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);
+    assert.equal(await (await fetch(base+'/api/work',{headers:{cookie}})).text(),'WORK');
+    assert.equal((await fetch(base+'/api/work')).status,423);            // no session -> login page
+    assert.match(await (await fetch(base+'/')).text(),/Đăng nhập/);
+    const wrong=await fetch(base+'/api/account/login',{method:'POST',headers:H,body:JSON.stringify({username:'admin',password:'sai-mat-khau'})});
+    assert.equal(wrong.status,422);
+    const bad=await fetch(base+'/api/account/disable',{method:'POST',headers:{...H,cookie},body:JSON.stringify({username:'admin',password:'sai-mat-khau'})});
+    assert.equal(bad.status,422);
+    const off=await fetch(base+'/api/account/disable',{method:'POST',headers:{...H,cookie},body:JSON.stringify({username:'admin',password:'matkhau-123'})});
+    assert.equal(off.status,200);
+    assert.equal(await (await fetch(base+'/api/work')).text(),'WORK'); // direct now, no login
+   }
+  }finally{await new Promise(r=>server.close(r));}
+ }
+});

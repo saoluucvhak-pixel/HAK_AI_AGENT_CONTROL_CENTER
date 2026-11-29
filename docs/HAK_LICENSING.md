@@ -4,6 +4,15 @@
 - **HAK_AI_AGENT_CONTROL_CENTER và HAK_AI_SKILLS không bị khóa cấp phép.** Hai repo này chỉ mang chức năng kiểm tra và tạo cấp phép cho repo khác.
 - Chức năng **chỉ chạy khi người dùng xác nhận repo đích là ứng dụng của HAK** (ô "Repo đích là ứng dụng của HAK" trong form Giao việc cho AI, hoặc `hakProject:true` ở API). Không xác nhận thì không kiểm tra, không hỏi, không tạo gì. Repo ngoài HAK không bị ảnh hưởng.
 
+## Tài khoản người dùng (chức năng bổ sung cho repo đích, không áp dụng cho Control Center và Skills)
+Khi cài app (hoặc lần chạy đầu), người dùng chọn một trong hai:
+1. **1 người sử dụng**: bấm **Bỏ qua**. Đăng nhập không cần tài khoản, không cần mật khẩu. Có thể bật tài khoản sau trong Cấu hình (khi đó phải tạo tài khoản + mật khẩu).
+2. **Sử dụng tài khoản đăng nhập**: bắt buộc tạo tài khoản + mật khẩu (tối thiểu 8 ký tự, băm scrypt). Muốn chuyển sang không dùng tài khoản, phải nhập đúng tên đăng nhập và mật khẩu hiện tại.
+
+Phân quyền (role/permission) và chức năng tạo tài khoản cũ bị bỏ, không dùng nữa; bước kiểm tra liệt kê các file nghi là mã cũ để agent loại bỏ. Mẫu: `account-store.js`, `access.js`, `web/account.*`. Phiên đăng nhập dùng cookie HttpOnly SameSite=Strict, khóa 60 giây sau 5 lần sai.
+
+Bước kiểm tra repo HAK cũng đề xuất phần này khi repo chưa có. Mọi thay đổi chỉ là mã trên nhánh; **chưa phát hành** (không tag, không release).
+
 ## Luồng
 1. Operator chọn repo đích và tick xác nhận HAK.
 2. `src/licensing-audit.js` đọc cây repo qua GitHub API (chỉ đọc), tìm dấu `HAK4.`, `hak-unlock-v4`, `hak-setup-v4`, `haksetup-ed25519-v4` và khóa công khai HAK.
