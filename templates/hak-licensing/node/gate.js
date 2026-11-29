@@ -11,16 +11,11 @@ export const appInfo=Object.freeze(JSON.parse(readFileSync(fileURLToPath(new URL
 export const ISSUER_X=BRAND.issuerX;
 export const ISSUER_SHA256=BRAND.issuerSha256;
 
-// QA issuer: only for automated tests/CI (NODE_ENV=test or CI=true). Never used in release runs.
-export function resolveIssuer(env=process.env){
- const qa=env[BRAND.envPrefix+'_QA_ISSUER_JWK'];
- if(qa&&(env.NODE_ENV==='test'||env.CI==='true')){
-  return {x:issuerFromJwk(JSON.parse(qa)),qa:true};
- }
- return {x:ISSUER_X,qa:false};
-}
+// The issuer key is the one compiled into BRAND. There is deliberately no environment variable or flag that
+// changes it; automated tests pass their own key explicitly: createLicenseGate({issuer:{x,qa:true}}).
+const RELEASE_ISSUER=Object.freeze({x:ISSUER_X,qa:false});
 
-export function createLicenseGate({issuer=resolveIssuer(),machine=null,store=null,now=()=>Math.floor(Date.now()/1000),product=appInfo.productId}={}){
+export function createLicenseGate({issuer=RELEASE_ISSUER,machine=null,store=null,now=()=>Math.floor(Date.now()/1000),product=appInfo.productId}={}){
  const deviceCode=()=>machine??machineFingerprint();
  const storage=()=>store??createStore({directory:defaultDirectory(appInfo.storageFolder),product,machine:deviceCode()});
  let lastCheck={ok:false,reason:'Chưa kích hoạt'};

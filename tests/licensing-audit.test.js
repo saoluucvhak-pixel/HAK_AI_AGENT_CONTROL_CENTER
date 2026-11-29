@@ -159,3 +159,12 @@ test('audit reports the three functions and asks for multi-account support when 
  const hak=await prepareRepoWorkflow({targetRepo:'saoluucvhak-pixel/HAK_X',hakProject:true,licensingConfirmed:true,includeRemoteSkills:true,localSkillsDir:'./no-such-dir',fetchImpl:async()=>({ok:false,status:404,json:async()=>({})}),licensingAudit:async()=>({repository:'saoluucvhak-pixel/HAK_X',status:'missing',needsDecision:true,question:'?',legacyAccountHints:[],checklist:[],proposal:{displayName:'HAK X',appId:'com.hakgroup.x'}})});
  assert.match(hak.missionPrompt,/một hoặc nhiều tài khoản \(tài khoản đầu là quản trị/);
 });
+
+test('review checklist blocks release code that reads the issuer key from the environment',()=>{
+ const bad=auditChecklist({files:[],sources:[{path:'src/gate.js',content:"const k=process.env.APP_QA_ISSUER_JWK;"}]});
+ assert.ok(bad.some(c=>c.id==='issuer-env-override'&&c.level==='block'));
+ assert.ok(auditChecklist({files:[],sources:[{path:'src/gate.js',content:"env[BRAND.envPrefix+'_QA_ISSUER_JWK']"}]}).some(c=>c.id==='issuer-env-override'));
+ // tests and CI scripts may inject a test key; unrelated environment use is not flagged
+ assert.equal(auditChecklist({files:[],sources:[{path:'tests/gate.test.js',content:'process.env.APP_QA_ISSUER_JWK'}]}).some(c=>c.id==='issuer-env-override'),false);
+ assert.equal(auditChecklist({files:[],sources:[{path:'src/app.js',content:'const p=process.env.PORT;const key=publicKey;'}]}).some(c=>c.id==='issuer-env-override'),false);
+});

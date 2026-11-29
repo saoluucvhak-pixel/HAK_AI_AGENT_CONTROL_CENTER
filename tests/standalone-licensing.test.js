@@ -122,3 +122,22 @@ test('standalone: password recovery works end to end with the repo\'s own brand 
  const direct=createAccountStore(createStore({directory:mkdtempSync(join(tmpdir(),'standalone-rec-d-')),product,machine}));direct.chooseDirect();
  assert.throws(()=>createRecoveryFlow({issuer:{x:ISSUER_X},machine,product,store,accounts:direct}).start(),/tài khoản đăng nhập đang bật/);
 });
+
+test('standalone: the generated gate also ignores any environment override of its issuer key',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'standalone-env-'));
+ await writeStandalone(dir,OPTIONS);writeFileSync(join(dir,'package.json'),'{"type":"module"}');
+ const ui=loadIssuer(readFileSync(join(dir,'tools/acme-license-issuer.html'),'utf8'));
+ ui.el('pw').value='mat-khau-rat-dai-123';await ui.el('create').onclick();
+ writeFileSync(join(dir,'src/licensing/issuer-public-key.jwk'),ui.el('pub').value);
+ const rogue=loadIssuer(readFileSync(join(dir,'tools/acme-license-issuer.html'),'utf8'));
+ rogue.el('pw').value='mat-khau-ke-tan-cong-1';await rogue.el('create').onclick();
+ process.env.CI='true';process.env.ACME_LICENSE_QA_ISSUER_JWK=rogue.el('pub').value;
+ try{
+  const {createLicenseGate}=await import(pathToFileURL(join(dir,'src/licensing/gate.js')).href);
+  const {createStore}=await import(pathToFileURL(join(dir,'src/licensing/store.js')).href);
+  const g=createLicenseGate({machine:'AAAAAAAAAAAAAAAAAAAAAA',product:'com.acme.kho',store:createStore({directory:mkdtempSync(join(tmpdir(),'standalone-env-st-')),product:'com.acme.kho',machine:'AAAAAAAAAAAAAAAAAAAAAA'})});
+  const {request}=g.beginActivation();
+  rogue.el('req').value=request;rogue.el('exp').value=new Date(Date.now()+864e5*2).toISOString().slice(0,10);await rogue.el('issue').onclick();
+  assert.throws(()=>g.complete({response:rogue.el('resp').value,file:rogue.el('setupText').value}),e=>e.code==='signature');
+ }finally{delete process.env.CI;delete process.env.ACME_LICENSE_QA_ISSUER_JWK;}
+});

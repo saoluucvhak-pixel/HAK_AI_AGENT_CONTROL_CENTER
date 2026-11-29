@@ -29,7 +29,7 @@ Tài liệu này thay các mô tả rải rác về cài đặt cấp phép, ch�
    - `accountChoice`: chọn 1 người sử dụng hoặc dùng tài khoản khi cài;
    - `multiAccount`: một hoặc nhiều tài khoản (tài khoản đầu là quản trị);
    - `passwordRecovery`: phục hồi mật khẩu quản trị bằng giấy phép.
-   Kèm rà soát (a) thiếu phục hồi, (b) lưu giấy phép bằng `safeStorage`, (c) `policy.qa.json` hoặc lệnh `--qa-*` trong mã phát hành (chặn), (d) smoke dùng lại thư mục dữ liệu, (e) script nghiệm thu không in chẩn đoán.
+   Kèm rà soát (a) thiếu phục hồi, (b) lưu giấy phép bằng `safeStorage`, (c) `policy.qa.json` hoặc lệnh `--qa-*` trong mã phát hành (chặn), (d) smoke dùng lại thư mục dữ liệu, (e) script nghiệm thu không in chẩn đoán, (f) khóa công khai đọc từ biến môi trường hoặc cờ (chặn).
 3. Thiếu chức năng nào, API trả `409` kèm câu hỏi nêu đúng phần thiếu, tên hiển thị và mã app đề xuất (`com.hakgroup.<ma-app>` hoặc `com.<nhà-phát-hành>.<ma-app>`).
 4. Operator chọn:
    - **Đồng ý** → `licensingConfirmed:true`: lời nhắc có thêm khối cài đặt, phục hồi và prompt đã điền sẵn (`licensing.recoveryPrompt`); agent nâng cấp repo đích.
@@ -56,7 +56,7 @@ Cài lại hoặc đổi máy cần yêu cầu mới và phê duyệt mới. Gi�
 
 | Việc | Ai | Điều kiện |
 |---|---|---|
-| Thêm, xóa tài khoản, đổi mật khẩu | Quản trị | Phiên đăng nhập của quản trị; luôn còn ít nhất một quản trị; tối đa 50 tài khoản |
+| Thêm, xóa tài khoản, đổi mật khẩu | Quản trị | Phiên đăng nhập của quản trị; luôn còn ít nhất một quản trị; tối đa 50 tài khoản; xóa tài khoản hoặc đổi mật khẩu thì mọi phiên đang đăng nhập của tài khoản đó bị hủy ngay |
 | Chuyển từ "1 người" sang tài khoản | Người dùng trong Cấu hình | Tạo tài khoản đầu (quản trị) và mật khẩu |
 | Chuyển từ tài khoản về "1 người" | Quản trị | Nhập đúng tên và mật khẩu của một quản trị |
 | Đăng nhập sai | Mọi tài khoản | Sai 5 lần thì khóa tài khoản đó 60 giây; tài khoản khác không bị khóa |
@@ -100,7 +100,7 @@ Nếu giấy phép đã hết hạn, kích hoạt lại trước (mục 4), rồ
 - Thành công với cấu hình `{}`; máy khác; mã app khác; yêu cầu cũ; hết hạn hoặc chưa hiệu lực; sửa chữ ký hoặc file; thiếu mã phản hồi hoặc file; chạy trực tiếp khi chưa kích hoạt; mở lại sau khởi động.
 - Hai chế độ tài khoản; sai mật khẩu; tắt tài khoản khi nhập sai; nhiều tài khoản; không xóa được quản trị cuối.
 - Phục hồi: chỉ một quản trị được đặt lại; mã dùng một lần, hết hạn 10 phút, mất hiệu lực khi bắt đầu phiên mới; giấy phép đang dùng không mất khi thất bại; nhật ký không chứa bí mật.
-- Mỗi từ chối phải đúng **lý do** (mã lỗi), không chỉ "bị từ chối". Dùng khóa thử cho kiểm thử tự động; bản phát hành chỉ tin khóa chính thức, không có biến môi trường hay cờ đổi khóa.
+- Mỗi từ chối phải đúng **lý do** (mã lỗi), không chỉ "bị từ chối". Dùng khóa thử cho kiểm thử tự động; bản phát hành chỉ tin khóa chính thức, không có biến môi trường hay cờ đổi khóa (mẫu chỉ nhận khóa thử qua `createLicenseGate({issuer})` trong kiểm thử).
 - Windows: lưu bằng DPAPI CurrentUser trực tiếp (không `safeStorage`); mã máy có timeout đủ dài và thử lại một lần; smoke dùng thư mục dữ liệu riêng; script nghiệm thu in chẩn đoán khi thất bại.
 
 ## 9. Bàn giao cho HAK

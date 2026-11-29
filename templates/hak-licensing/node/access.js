@@ -30,7 +30,12 @@ export function createAccessControl(accounts,{enforce=true,now=()=>Date.now(),re
   if(id)sessions.delete(id);
   return null;
  }
- return {allowed,current,open,close:req=>sessions.delete(cookieOf(req)),clear:()=>sessions.clear(),accounts,recovery};
+ // Revokes every session of one account (removed account, changed password).
+ function dropUser(username){
+  const k=String(username??'').trim().toLowerCase();
+  for(const [id,s] of sessions)if(String(s.user??'').toLowerCase()===k)sessions.delete(id);
+ }
+ return {allowed,current,open,dropUser,close:req=>sessions.delete(cookieOf(req)),clear:()=>sessions.clear(),accounts,recovery};
 }
 
 // Returns true when the request was answered here (account API, choose/login page, or 423 lock).
@@ -78,8 +83,8 @@ export async function handleAccessRoute(req,res,path,{access,origin}){
     const me=access.current(req);
     if(!me||!me.admin)throw new LicenseError('Cần tài khoản quản trị.');
     if(path==='/api/account/users/add'){json(res,200,await accounts.addAccount(b.username,b.password,{admin:b.admin===true}));return true;}
-    if(path==='/api/account/users/remove'){accounts.removeAccount(b.username);json(res,200,{removed:true});return true;}
-    if(path==='/api/account/users/password'){await accounts.setPassword(b.username,b.password);json(res,200,{changed:true});return true;}
+    if(path==='/api/account/users/remove'){accounts.removeAccount(b.username);access.dropUser(b.username);json(res,200,{removed:true});return true;}
+    if(path==='/api/account/users/password'){await accounts.setPassword(b.username,b.password);access.dropUser(b.username);json(res,200,{changed:true});return true;}
     res.writeHead(404);res.end('Not Found');return true;
    }
    if(path==='/api/account/disable'){ // Settings: accounts -> one user, requires an admin's user/password

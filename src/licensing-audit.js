@@ -41,6 +41,10 @@ export function auditChecklist({files=[],sources=[],accounts='missing',recovery=
   out.push({id:'safestorage-license',level:'warn',text:'Lưu giấy phép bằng safeStorage: trên Windows dùng DPAPI CurrentUser trực tiếp (khóa safeStorage không bền khi thoát bằng app.exit).'});
  if(files.some(f=>/(^|\/)policy\.qa\.json$/i.test(f))||sources.some(s=>notTest(s)&&!/(^|\/)(scripts?|ci|\.github)\//.test(s.path||'')&&/['"]--qa-[a-z-]+/.test(text(s))))
   out.push({id:'qa-in-release',level:'block',text:'Mã chứa policy.qa.json hoặc lệnh --qa-* ngoài đường kiểm thử: bản phát hành không được chứa khóa thử hay lệnh qa.'});
+ // Reading the issuer / public key from the environment (process.env.X_ISSUER..., env['..._PUBLIC_KEY']) in release code.
+ const ENV_KEY=/process\.env\.[A-Z0-9_]*(?:ISSUER|PUBLIC_?KEY)[A-Z0-9_]*|env\[[^\]]*(?:ISSUER|PUBLIC_?KEY)[^\]]*\]/;
+ if(sources.some(s=>notTest(s)&&!/(^|\/)(scripts?|ci|\.github)\//.test(s.path||'')&&ENV_KEY.test(text(s))))
+  out.push({id:'issuer-env-override',level:'block',text:'Khóa công khai của nhà phát hành đọc từ biến môi trường hoặc cờ: bản phát hành chỉ được tin khóa biên dịch sẵn.'});
  const smoke=sources.filter(s=>/(smoke|accept|nghiem-?thu|qa)/i.test(s.path||'')&&/\.(?:m?js|ts|py)$/.test(s.path||''));
  if(smoke.some(s=>/smoke/i.test(s.path)&&!/mkdtemp|tmpdir|temp/i.test(text(s))))
   out.push({id:'smoke-reuses-data',level:'warn',text:'Script smoke có vẻ dùng lại thư mục dữ liệu; mỗi lần smoke cần thư mục dữ liệu riêng (thư mục giấy phép giữ nguyên).'});

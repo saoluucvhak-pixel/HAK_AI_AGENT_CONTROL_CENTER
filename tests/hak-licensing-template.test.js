@@ -206,3 +206,19 @@ test('real HTTP: choose screen, direct skip opens app; account mode requires log
   }finally{await new Promise(r=>server.close(r));}
  }
 });
+
+// ---- Regression: no environment variable or flag may change the issuer key ----
+test('the issuer key cannot be replaced through the environment (CI=true, NODE_ENV=test or any *_QA_ISSUER_JWK)',async()=>{
+ const rogue=createTestIssuer();
+ const saved={...process.env};
+ try{
+  process.env.CI='true';process.env.NODE_ENV='test';
+  process.env.HAK_LICENSE_QA_ISSUER_JWK=JSON.stringify(rogue.jwk);
+  const dir=mkdtempSync(join(tmpdir(),'hak-env-'));
+  const g=createLicenseGate({machine:MACHINE,product:PRODUCT,store:createStore({directory:dir,product:PRODUCT,machine:MACHINE})});
+  assert.equal(g.status().qa,false);
+  const {request}=g.beginActivation();
+  assert.throws(()=>g.complete({response:rogue.response(request),file:rogue.setup(request)}),e=>e.code==='signature');
+  assert.equal(g.check().ok,false);
+ }finally{for(const k of Object.keys(process.env))if(!(k in saved))delete process.env[k];Object.assign(process.env,saved);}
+});
